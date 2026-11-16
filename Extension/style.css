@@ -273,6 +273,7 @@ textarea:focus { outline: 2px solid var(--utama); outline-offset: -1px; }
 /* ---------- upgrade ---------- */
 .fitur { margin: 4px 0 0; padding-left: 18px; font-size: 12px; color: var(--redup); }
 .kode { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+.qr-bayar { width: 200px; max-width: 100%; height: auto; background: #fff; padding: 8px; border-radius: 8px; border: 1px solid var(--garis, #e2e2ec); }
 .kotak-info.premium { background: color-mix(in srgb, var(--sukses) 14%, var(--kartu)); }
 .opsi.statis { cursor: default; }
 

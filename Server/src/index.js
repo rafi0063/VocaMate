@@ -9,7 +9,7 @@ const filter = require('./filter');
 const gateway = require('./gateway');
 
 const app = express();
-app.use(cors());
+app.use(cors({ exposedHeaders: ['X-Sample-Rate'] })); // laju sampel audio streaming suara ekspresif
 app.use(express.json({ limit: '8mb' })); // tangkapan layar (UC-07) dikirim sebagai base64
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -270,6 +270,91 @@ async function ambilSesi(idSesi, idPengguna) {
   return s;
 }
 
+// ---------- suara ekspresif (Gemini TTS, Premium) ----------
+// kode_suara_tts "gemini:<nama>" = suara dibuat di server lewat Gemini TTS; selain itu suara peramban.
+const AWALAN_GEMINI = 'gemini:';
+const namaSuaraGemini = (kode) => (kode && kode.startsWith(AWALAN_GEMINI) ? kode.slice(AWALAN_GEMINI.length) : null);
+// suara peramban cadangan (sesuai jenis kelamin suara) bila Gemini TTS gagal atau kena batas
+const suaraCadangan = (nama) => (ai.SUARA_GEMINI[nama] === 'L' ? 'Microsoft Ardi Online' : 'Microsoft Gadis Online');
+
+function kirimWav(res, wav) {
+  res.set('Content-Type', 'audio/wav');
+  res.set('Cache-Control', 'no-store');
+  res.send(wav);
+}
+
+function galatTts(res, e) {
+  if (!(e instanceof ai.APIError) && !e.kuotaHarian) throw e;
+  console.error('Gemini TTS:', e.status, String(e.message).slice(0, 300));
+  // tts_habis: kuota harian semua model habis, ekstensi memakai suara peramban sampai sesi berakhir
+  if (e.kuotaHarian)
+    return galat(res, 429, 'Kuota harian suara ekspresif habis. Sesi ini memakai suara peramban.', { kode: 'tts_habis' });
+  // tts_limit: batas per menit, hanya giliran ini yang memakai suara peramban
+  if (e.status === 429)
+    return galat(res, 429, 'Batas pemakaian suara ekspresif tercapai. Sementara memakai suara peramban.', { kode: 'tts_limit' });
+  return galat(res, 502, 'Layanan suara ekspresif terganggu. Sementara memakai suara peramban.', { kode: 'tts_terganggu' });
+}
+
+// Pratinjau suara ekspresif di menu Persona dan Suara. Hasilnya disimpan di memori server
+// karena teksnya sama untuk semua pengguna (hemat kuota Gemini).
+const cachePratinjau = new Map();
+const TEKS_PRATINJAU = 'Halo, aku VocaMate. Senang bisa ngobrol denganmu. Cerita apa saja, aku dengerin kok.';
+app.post('/suara/:id/pratinjau', auth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (cachePratinjau.has(id)) return kirimWav(res, cachePratinjau.get(id));
+  const [[sr]] = await pool.query("SELECT kode_suara_tts, deskripsi FROM suara WHERE id_suara = ? AND status = 'aktif'", [id]);
+  const nama = namaSuaraGemini(sr?.kode_suara_tts);
+  if (!nama) return galat(res, 422, 'Suara ini tidak memiliki pratinjau dari server.');
+  if (!ai.tersedia()) return galat(res, 503, 'Layanan AI belum dikonfigurasi di server.');
+  try {
+    // deskripsi suara menyebut persona yang cocok, dipakai untuk gaya pratinjau
+    const wav = await ai.ucapkan({ teks: TEKS_PRATINJAU, suara: nama, persona: sr.deskripsi });
+    cachePratinjau.set(id, wav);
+    kirimWav(res, wav);
+  } catch (e) {
+    galatTts(res, e);
+  }
+});
+
+// Mengubah jawaban AI menjadi audio dengan suara sesi; gaya bicara mengikuti persona dan kustomisasi (FR-20).
+app.post('/sesi/:id/suara', auth, async (req, res) => {
+  const t = teks(req.body?.teks);
+  if (!t) return galat(res, 422, 'Teks kosong.');
+  if (t.length > 3000) return galat(res, 422, 'Teks terlalu panjang.');
+  const s = await ambilSesi(req.params.id, req.user.id_pengguna);
+  if (!s || s.status === 'selesai') return galat(res, 409, 'Sesi sudah berakhir.');
+  const [[sr]] = await pool.query('SELECT kode_suara_tts FROM suara WHERE id_suara = ?', [s.id_suara]);
+  const nama = namaSuaraGemini(sr?.kode_suara_tts);
+  if (!nama) return galat(res, 422, 'Suara sesi ini bukan suara ekspresif.');
+  let hasil;
+  try {
+    hasil = await ai.ucapkanStream({
+      teks: t,
+      suara: nama,
+      persona: s.nama_persona,
+      kustomisasi: { sifat: s.sifat, gaya_bicara: s.gaya_bicara },
+    });
+  } catch (e) {
+    return galatTts(res, e);
+  }
+  // PCM 16-bit mono mentah dikirim per potongan; ekstensi memutarnya lewat Web Audio sambil menerima
+  res.set('Content-Type', 'application/octet-stream');
+  res.set('X-Sample-Rate', String(hasil.rate));
+  res.set('Cache-Control', 'no-store');
+  let putus = false;
+  req.on('close', () => { putus = true; }); // pengguna menyela/menjeda: berhenti mengirim
+  try {
+    for await (const p of hasil.potongan) {
+      if (putus) break;
+      res.write(p);
+    }
+  } catch (e) {
+    // galat di tengah audio: kirim yang sudah ada saja, ekstensi memutar sampai potongan terakhir
+    console.error('Gemini TTS (stream):', e.status || '', String(e.message).slice(0, 200));
+  }
+  res.end();
+});
+
 app.post('/sesi', auth, async (req, res) => {
   const id = req.user.id_pengguna;
   const k = await ambilKuota(pool, id); // sekaligus mereset kuota bila periode berakhir
@@ -305,6 +390,8 @@ app.post('/sesi', auth, async (req, res) => {
     kustomisasi: Boolean(kk),
     memori: await memoriDipakai(id),
     kode_suara: p.kode_suara_tts,
+    // suara peramban yang dipakai ekstensi bila suara ekspresif (Gemini TTS) gagal
+    kode_suara_cadangan: namaSuaraGemini(p.kode_suara_tts) ? suaraCadangan(namaSuaraGemini(p.kode_suara_tts)) : null,
     sisa_kuota_detik: k.sisa,
     batas_baca_layar: k.batas_baca_layar,
     pemakaian_baca_layar: k.pemakaian_baca_layar,
@@ -664,10 +751,19 @@ app.post('/transaksi', auth, async (req, res) => {
   }
 
   // transaksi menunggu sebelumnya dianggap batal (pengguna memilih paket/metode lain)
+  const [lama] = await pool.query("SELECT kode_pesanan FROM transaksi WHERE id_pengguna = ? AND status = 'menunggu'", [req.user.id_pengguna]);
+  for (const l of lama) await gateway.batalkan(l.kode_pesanan).catch(() => {}); // tagihan di gateway ikut dibatalkan
   await pool.query("UPDATE transaksi SET status = 'gagal' WHERE id_pengguna = ? AND status = 'menunggu'", [req.user.id_pengguna]);
   const kode = `VM${Date.now()}${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const batas = new Date(Date.now() + BATAS_BAYAR_MENIT * 60000);
-  const { referensi, instruksi } = gateway.buatTagihan({ kode, jumlah: Number(p.harga), metode, batas });
+  let referensi, instruksi;
+  try {
+    ({ referensi, instruksi } = await gateway.buatTagihan({ kode, jumlah: Number(p.harga), metode, batas }));
+  } catch (e) {
+    if (!(e instanceof gateway.GalatGateway)) throw e;
+    console.error('[pembayaran]', e.message);
+    return galat(res, 502, e.pesanPengguna, { kode: 'gateway_galat' });
+  }
   const [r] = await pool.query(
     `INSERT INTO transaksi (id_pengguna,id_paket,kode_pesanan,metode_pembayaran,referensi_gateway,instruksi_bayar,jumlah,batas_waktu_bayar)
      VALUES (?,?,?,?,?,?,?,?)`,
@@ -684,8 +780,13 @@ app.get('/transaksi/:id', auth, async (req, res) => {
   let t = await ambil();
   if (!t) return galat(res, 404, 'Transaksi tidak ditemukan.');
   if (t.status === 'menunggu') {
-    const g = gateway.cekStatus(t.kode_pesanan);
-    if (g && g.status !== 'menunggu' && gateway.verifikasi({ kode_pesanan: t.kode_pesanan, ...g }))
+    // status ditanyakan langsung ke gateway (tepercaya); dipakai juga karena notifikasi Midtrans
+    // tidak bisa mencapai server yang berjalan di localhost
+    const g = await gateway.cekStatus(t.kode_pesanan).catch((e) => {
+      console.error('[pembayaran] cek status:', e.message);
+      return null;
+    });
+    if (g && g.status !== 'menunggu')
       await prosesPembayaran({ kode: t.kode_pesanan, status: g.status, jumlah: g.jumlah, referensi: g.referensi });
     else if (new Date(t.batas_waktu_bayar) <= new Date())
       await prosesPembayaran({ kode: t.kode_pesanan, status: 'kedaluwarsa' });
@@ -694,23 +795,64 @@ app.get('/transaksi/:id', auth, async (req, res) => {
   res.json({ ...formatTransaksi(t), premium_berakhir: await akhirPremium(pool, req.user.id_pengguna) });
 });
 
+// Mode tautan (Payment Link Midtrans): pengguna menempel Order ID dari halaman pembayaran,
+// lalu server memverifikasinya langsung ke Midtrans.
+app.post('/transaksi/:id/konfirmasi', auth, async (req, res) => {
+  if (!gateway.konfirmasiManual) return galat(res, 404, 'Konfirmasi manual tidak dipakai.');
+  const orderId = teks(req.body?.order_id).replace(/^#/, '');
+  if (!orderId || orderId.length > 100 || !/^[\w.~-]+$/.test(orderId))
+    return galat(res, 422, 'Order ID tidak valid. Salin Order ID dari halaman pembayaran Midtrans.');
+  const [[t]] = await pool.query('SELECT * FROM transaksi WHERE id_transaksi = ? AND id_pengguna = ?', [req.params.id, req.user.id_pengguna]);
+  if (!t) return galat(res, 404, 'Transaksi tidak ditemukan.');
+  if (t.status !== 'menunggu') return galat(res, 409, 'Transaksi sudah diproses.');
+
+  // satu pembayaran Midtrans hanya bisa dipakai untuk satu transaksi VocaMate
+  const [[pakai]] = await pool.query('SELECT 1 AS ada FROM transaksi WHERE referensi_gateway = ? AND id_transaksi <> ?', [orderId, t.id_transaksi]);
+  if (pakai) return galat(res, 409, 'Order ID ini sudah dipakai untuk transaksi lain.');
+
+  let g;
+  try {
+    g = await gateway.cekPembayaran(orderId);
+  } catch (e) {
+    if (!(e instanceof gateway.GalatGateway)) throw e;
+    console.error('[pembayaran]', e.message);
+    return galat(res, 502, e.pesanPengguna, { kode: 'gateway_galat' });
+  }
+  if (!g) return galat(res, 422, 'Order ID tidak ditemukan di Midtrans. Periksa lagi, salin persis dari halaman pembayaran.');
+  if (g.status === 'menunggu') return galat(res, 422, 'Pembayaran ini belum selesai. Selesaikan pembayaran dulu, lalu konfirmasi lagi.');
+  if (g.status !== 'berhasil') return galat(res, 422, 'Pembayaran ini gagal, dibatalkan, atau kedaluwarsa di Midtrans.');
+  if (g.jumlah !== Number(t.jumlah))
+    return galat(res, 422, `Jumlah pembayaran (Rp${g.jumlah.toLocaleString('id-ID')}) tidak sama dengan tagihan (Rp${Number(t.jumlah).toLocaleString('id-ID')}).`);
+  // pembayaran harus dibuat setelah tagihan ini (toleransi 5 menit untuk selisih jam)
+  if (!g.waktu || g.waktu.getTime() < new Date(t.dibuat_pada).getTime() - 5 * 60000)
+    return galat(res, 422, 'Pembayaran ini dibuat sebelum tagihan ini. Bayar lewat tombol di tagihan ini.');
+
+  await prosesPembayaran({ kode: t.kode_pesanan, status: 'berhasil', jumlah: g.jumlah, referensi: orderId });
+  res.json({ pesan: 'Pembayaran terverifikasi.' });
+});
+
 app.post('/transaksi/:id/batal', auth, async (req, res) => {
   const [[t]] = await pool.query('SELECT kode_pesanan, status FROM transaksi WHERE id_transaksi = ? AND id_pengguna = ?',
     [req.params.id, req.user.id_pengguna]);
   if (!t) return galat(res, 404, 'Transaksi tidak ditemukan.');
   if (t.status !== 'menunggu') return galat(res, 409, 'Transaksi sudah diproses.');
+  await gateway.batalkan(t.kode_pesanan).catch((e) => console.error('[pembayaran] batal di gateway:', e.message));
   await prosesPembayaran({ kode: t.kode_pesanan, status: 'gagal' });
   res.json({ pesan: 'Transaksi dibatalkan.' });
 });
 
 // Notifikasi status pembayaran dari Payment Gateway (tanpa token pengguna; keaslian dicek lewat tanda tangan).
+// Isi notifikasi hanya dipakai untuk tahu pesanan mana; statusnya ditanyakan ulang ke gateway.
 app.post('/webhook/pembayaran', async (req, res) => {
   const n = req.body || {};
-  if (!gateway.verifikasi(n)) {
+  const kode = gateway.dariNotifikasi(n);
+  if (!kode) {
     console.warn('[pembayaran] notifikasi tidak valid diabaikan:', JSON.stringify(n).slice(0, 200));
     return galat(res, 400, 'Notifikasi tidak valid.');
   }
-  await prosesPembayaran({ kode: n.kode_pesanan, status: n.status, jumlah: n.jumlah, referensi: n.referensi });
+  const g = await gateway.cekStatus(kode);
+  if (g && g.status !== 'menunggu')
+    await prosesPembayaran({ kode, status: g.status, jumlah: g.jumlah, referensi: g.referensi });
   res.json({ pesan: 'OK' });
 });
 
@@ -752,4 +894,7 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log('VocaMate server jalan di http://localhost:' + PORT));
+app.listen(PORT, () => {
+  console.log('VocaMate server jalan di http://localhost:' + PORT);
+  console.log(`Payment Gateway: ${gateway.nama === 'midtrans' ? `Midtrans (${gateway.produksi ? 'PRODUCTION, uang sungguhan' : 'sandbox'}${gateway.konfirmasiManual ? ', mode Payment Link' : ''})` : 'simulasi'}`);
+});

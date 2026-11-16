@@ -201,6 +201,8 @@ const sesi = {
   sela: false,        // jawaban AI terakhir disela pengguna
   jawabanTerakhir: '',
   kodeSuara: 'id-ID',
+  kodeSuaraCadangan: null, // suara peramban bila suara ekspresif (server) gagal
+  peringatanSuara: false,  // peringatan suara cadangan sudah ditampilkan di sesi ini
   baca: { batas: null, pakai: 0 },
   antrian: Promise.resolve(),
   timer: null,
@@ -266,6 +268,7 @@ async function mulaiSesi() {
   }
 
   $('btn-mulai').disabled = true;
+  siapkanAudio(); // harus dalam klik pengguna agar audio streaming boleh diputar
   try {
     const r = await api('/sesi', { method: 'POST' });
     Object.assign(sesi, {
@@ -278,11 +281,16 @@ async function mulaiSesi() {
       sudahPeringatan: false,
       sela: false,
       jawabanTerakhir: '',
+      aiSelesaiPada: 0,
       kodeSuara: r.kode_suara || 'id-ID',
+      kodeSuaraCadangan: r.kode_suara_cadangan || null,
+      peringatanSuara: false,
       baca: { batas: r.batas_baca_layar, pakai: r.pemakaian_baca_layar },
       antrian: Promise.resolve(),
     });
     $('percakapan').replaceChildren();
+    catatUcapanAI('');
+    catatUcapanAI('');
     $('persona-aktif').textContent = `Persona: ${r.persona}${r.memori ? ' · Memori aktif' : ''}`;
     $('btn-jeda').textContent = 'Jeda';
     $('btn-bisu').textContent = 'Bisukan';
@@ -327,11 +335,52 @@ function dengarkan() {
   try { pengenal.start(); } catch { /* sudah berjalan */ }
 }
 
-// Ucapan yang isinya bagian dari jawaban AI dianggap gema dari speaker, bukan ucapan pengguna.
-function gema(teks) {
-  const t = teks.toLowerCase().trim();
-  return t.length > 0 && sesi.jawabanTerakhir.toLowerCase().includes(t);
+// ---------- penyaring gema: suara AI dari speaker yang tertangkap mikrofon ----------
+// Pengenal ucapan sering mentranskrip suara AI dengan sedikit berbeda (mis. "VocaMate" jadi "Voka Mate"),
+// jadi pencocokan dilakukan per kata, bukan per kalimat utuh.
+
+const normalkan = (t) => t.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+const kataDari = (t) => normalkan(t).split(' ').filter(Boolean);
+
+const JEDA_EKOR_GEMA = 2500; // ms setelah AI selesai bicara; sisa gema masih bisa tertangkap
+
+// Kata-kata jawaban AI terbaru (dua jawaban terakhir), dipakai untuk mengenali gema.
+let kataAI = new Set();
+let kalimatAI = '';
+function catatUcapanAI(teks) {
+  const lama = kalimatAI;
+  kalimatAI = normalkan(teks);
+  kataAI = new Set([...kataDari(lama), ...kataDari(teks)]);
 }
+
+// Proporsi kata yang terdengar yang juga ada di jawaban AI (0..1).
+function kemiripanAI(teks) {
+  const kata = kataDari(teks);
+  if (!kata.length) return 0;
+  return kata.filter((k) => kataAI.has(k)).length / kata.length;
+}
+
+// Kata yang terdengar tetapi tidak ada di jawaban AI: tanda pengguna benar-benar bicara.
+const kataBaru = (teks) => kataDari(teks).filter((k) => !kataAI.has(k) && k.length > 1);
+
+const aiSedangBicara = () => statusSekarang === 'berbicara';
+const baruSelesaiBicara = () => Date.now() - (sesi.aiSelesaiPada || 0) < JEDA_EKOR_GEMA;
+
+// true bila teks kemungkinan besar gema suara AI, bukan ucapan pengguna.
+function gema(teks) {
+  const t = normalkan(teks);
+  if (!t) return true;
+  const jumlahKata = kataDari(t).length;
+  // saat AI bicara atau sesaat sesudahnya, pencocokan longgar karena hampir pasti gema
+  if (aiSedangBicara() || baruSelesaiBicara())
+    return (` ${kalimatAI} `).includes(` ${t} `) || (jumlahKata >= 2 && kemiripanAI(t) >= 0.6);
+  // di luar itu hanya kalimat panjang yang hampir sama persis; jawaban pendek pengguna ("iya", "halo") tetap diterima
+  return jumlahKata >= 4 && kemiripanAI(t) >= 0.85;
+}
+
+// FR-05 menyela: hanya dianggap pengguna menyela bila ada minimal 2 kata yang bukan bagian jawaban AI.
+const penggunaMenyela = (teks) => kataBaru(teks).length >= 2;
 
 function buatPengenal() {
   const r = new SR();
@@ -353,10 +402,16 @@ function buatPengenal() {
       if (akhir) hapusSementara();
       return;
     }
+    // saat AI bicara, suara yang terdengar tanpa kata baru dianggap gema; tidak ditampilkan dan tidak dikirim
+    if (aiSedangBicara() && !penggunaMenyela(terdengar)) {
+      if (akhir) hapusSementara();
+      return;
+    }
 
     // FR-05: pengguna berbicara saat AI berbicara -> hentikan suara AI
-    if (statusSekarang === 'berbicara' && terdengar.length > 2) {
-      speechSynthesis.cancel();
+    if (aiSedangBicara()) {
+      hentikanSuara();
+      sesi.aiSelesaiPada = Date.now(); // sisa gema setelah disela tetap disaring
       sesi.sela = true;
       setStatus(statusDiam());
     }
@@ -492,11 +547,176 @@ function putarSuara(teks, kode, onSelesai) {
   });
 }
 
+// ---------- suara ekspresif dari server (Gemini TTS, Premium) ----------
+
+const suaraServer = (kode) => typeof kode === 'string' && kode.startsWith('gemini:');
+
+let suaraAI = null; // audio server yang sedang diminta/diputar: { ctrl, audio, url }
+
+// Menghentikan semua suara AI: suara peramban maupun audio server (termasuk permintaan yang masih berjalan).
+function hentikanSuara() {
+  speechSynthesis.cancel();
+  if (!suaraAI) return;
+  const s = suaraAI;
+  suaraAI = null;
+  s.ctrl.abort();
+  s.audio?.pause();
+  if (s.url) URL.revokeObjectURL(s.url);
+  for (const n of s.sumber || []) {
+    try { n.stop(); } catch { /* sudah berhenti */ }
+  }
+}
+
+// AudioContext dibuat/diaktifkan saat pengguna mengklik "Mulai Bicara" (peramban mewajibkan interaksi pengguna).
+let konteksAudio = null;
+function siapkanAudio() {
+  konteksAudio ||= new AudioContext();
+  konteksAudio.resume().catch(() => {});
+  return konteksAudio;
+}
+
+// Memutar audio streaming dari server (PCM 16-bit mono) sambil diterima, sehingga AI mulai bersuara begitu
+// potongan pertama tiba. onSelesai dipanggil setelah potongan terakhir habis diputar; onGagal bila server
+// menolak (mis. kuota habis) sebelum audio dimulai. Bila dihentikan lewat hentikanSuara(), keduanya tidak dipanggil.
+async function putarStreamDariServer(path, body, onSelesai, onGagal) {
+  hentikanSuara();
+  const saya = { ctrl: new AbortController(), sumber: [] };
+  suaraAI = saya;
+  const ctx = siapkanAudio();
+  let res;
+  try {
+    try {
+      res = await fetch(API + path, {
+        method: 'POST',
+        signal: saya.ctrl.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify(body || {}),
+      });
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      throw new GalatApi(0, { pesan: 'Tidak dapat terhubung ke server VocaMate.' });
+    }
+    if (!res.ok) throw new GalatApi(res.status, await res.json().catch(() => ({})));
+  } catch (err) {
+    if (suaraAI !== saya) return;
+    suaraAI = null;
+    return onGagal?.(err);
+  }
+
+  const rate = Number(res.headers.get('X-Sample-Rate')) || 24000;
+  const JEDA_AWAL = 0.15; // detik penyangga agar potongan berikutnya sempat tiba
+  let waktuBerikut = 0;
+  let sisa = null; // byte ganjil yang terpotong di batas potongan
+  let terakhir = null;
+  const pembaca = res.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await pembaca.read();
+      if (suaraAI !== saya) return;
+      if (done) break;
+      let data = value;
+      if (sisa) {
+        data = new Uint8Array(sisa.length + value.length);
+        data.set(sisa);
+        data.set(value, sisa.length);
+        sisa = null;
+      }
+      if (data.length % 2) {
+        sisa = data.slice(-1);
+        data = data.slice(0, -1);
+      }
+      if (!data.length) continue;
+      const pcm = new Int16Array(data.buffer, data.byteOffset, data.length / 2);
+      const buf = ctx.createBuffer(1, pcm.length, rate);
+      const kanal = buf.getChannelData(0);
+      for (let i = 0; i < pcm.length; i++) kanal[i] = pcm[i] / 32768;
+      const n = ctx.createBufferSource();
+      n.buffer = buf;
+      n.connect(ctx.destination);
+      waktuBerikut = Math.max(waktuBerikut, ctx.currentTime + JEDA_AWAL);
+      n.start(waktuBerikut);
+      waktuBerikut += buf.duration;
+      saya.sumber.push(n);
+      terakhir = n;
+    }
+  } catch (err) {
+    if (suaraAI !== saya) return; // dihentikan pengguna
+    // koneksi putus di tengah audio: potongan yang sudah diterima tetap diputar sampai habis
+  }
+  const selesai = () => {
+    if (suaraAI !== saya) return;
+    suaraAI = null;
+    onSelesai?.();
+  };
+  if (terakhir) terakhir.onended = selesai;
+  else selesai();
+}
+
+// Meminta audio WAV dari server; melempar GalatApi bila gagal.
+async function ambilAudio(path, body, signal) {
+  let res;
+  try {
+    res = await fetch(API + path, {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(body || {}),
+    });
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    throw new GalatApi(0, { pesan: 'Tidak dapat terhubung ke server VocaMate.' });
+  }
+  if (!res.ok) throw new GalatApi(res.status, await res.json().catch(() => ({})));
+  return res.blob();
+}
+
+// Memutar audio dari server. onSelesai dipanggil setelah audio habis; onGagal bila audio tidak bisa diambil.
+// Bila dihentikan lewat hentikanSuara(), keduanya tidak dipanggil.
+async function putarDariServer(path, body, onSelesai, onGagal) {
+  hentikanSuara();
+  const saya = { ctrl: new AbortController(), audio: null, url: null };
+  suaraAI = saya;
+  try {
+    const blob = await ambilAudio(path, body, saya.ctrl.signal);
+    if (suaraAI !== saya) return;
+    saya.url = URL.createObjectURL(blob);
+    saya.audio = new Audio(saya.url);
+    saya.audio.onended = () => {
+      if (suaraAI !== saya) return;
+      suaraAI = null;
+      URL.revokeObjectURL(saya.url);
+      onSelesai?.();
+    };
+    await saya.audio.play();
+  } catch (err) {
+    if (suaraAI !== saya) return; // dihentikan pengguna (sela, jeda, akhiri)
+    suaraAI = null;
+    if (saya.url) URL.revokeObjectURL(saya.url);
+    onGagal?.(err);
+  }
+}
+
 function bicara(teks) {
   sesi.jawabanTerakhir = teks;
+  catatUcapanAI(teks);
   setStatus('berbicara');
-  putarSuara(teks, sesi.kodeSuara, () => {
+  const selesai = () => {
+    sesi.aiSelesaiPada = Date.now();
     if (statusSekarang === 'berbicara') setStatus(statusDiam());
+  };
+  if (!suaraServer(sesi.kodeSuara)) return putarSuara(teks, sesi.kodeSuara, selesai);
+
+  // Suara ekspresif dibuat di server dan diputar sambil di-streaming; bila gagal (kuota Gemini, gangguan),
+  // lanjut dengan suara peramban supaya percakapan tidak terputus.
+  putarStreamDariServer(`/sesi/${sesi.id}/suara`, { teks }, selesai, (err) => {
+    if (!sesi.id) return;
+    // kuota harian habis: sisa sesi langsung memakai suara peramban tanpa mencoba server lagi
+    if (err.data?.kode === 'tts_habis') sesi.kodeSuara = sesi.kodeSuaraCadangan || 'id-ID';
+    if (!sesi.peringatanSuara) {
+      sesi.peringatanSuara = true;
+      notif(err.data?.pesan || 'Suara ekspresif tidak tersedia saat ini. Sementara memakai suara peramban.', 'peringatan');
+    }
+    putarSuara(teks, sesi.kodeSuaraCadangan || 'id-ID', selesai);
   });
 }
 
@@ -506,7 +726,7 @@ $('btn-jeda').addEventListener('click', () => {
   sesi.dijeda = !sesi.dijeda;
   if (sesi.dijeda) {
     pengenal.abort();
-    speechSynthesis.cancel();
+    hentikanSuara();
   } else if (!sesi.dibisukan) {
     dengarkan();
   }
@@ -530,7 +750,7 @@ function tutupSesiLokal() {
   clearInterval(sesi.timer);
   pengenal?.abort();
   pengenal = null;
-  speechSynthesis.cancel();
+  hentikanSuara();
   hapusSementara();
   $('kontrol-sesi').classList.add('hidden');
   $('kontrol-idle').classList.remove('hidden');
@@ -685,7 +905,11 @@ async function muatPersona() {
               onclick: (e) => {
                 e.preventDefault();
                 if (sesi.id) return notif('Pratinjau tidak tersedia saat sesi percakapan berjalan.', 'peringatan');
-                putarSuara('Halo, aku VocaMate. Senang bisa ngobrol denganmu.', s.kode_suara_tts || 'id-ID');
+                if (!suaraServer(s.kode_suara_tts))
+                  return putarSuara('Halo, aku VocaMate. Senang bisa ngobrol denganmu.', s.kode_suara_tts || 'id-ID');
+                notif('Menyiapkan pratinjau suara...', 'info', 4000);
+                putarDariServer(`/suara/${s.id_suara}/pratinjau`, {}, null, (err) =>
+                  notif(err.data?.pesan || err.message, 'galat'));
               },
             }, 'Dengarkan pratinjau')));
       })
@@ -902,22 +1126,58 @@ $('btn-bayar').addEventListener('click', async () => {
 function tampilInstruksi(t) {
   transaksi = t;
   const ins = t.instruksi || {};
+  const tombolSalin = (nilai, label) =>
+    el('button', {
+      type: 'button',
+      class: 'tautan',
+      onclick: async () => {
+        try {
+          await navigator.clipboard.writeText(nilai);
+          notif(`${label} disalin. Tempel di simulator Midtrans.`, 'sukses', 4000);
+        } catch {
+          notif('Gagal menyalin. Salin manual dari teks di atas.', 'galat');
+        }
+      },
+    }, `Salin ${label.toLowerCase()}`);
   const baris = [
     ['Kode pesanan', t.kode_pesanan],
     ['Jumlah', fmtRupiah(t.jumlah)],
     ['Metode', NAMA_METODE[t.metode]],
-    ...(t.metode === 'qris' ? [['Kode QRIS', el('span', { class: 'kode' }, ins.kode_qris || '-')]] : []),
+    // Midtrans mengirim gambar QR; gateway simulasi hanya teks
+    ...(ins.gambar_qr ? [['Kode QR', el('img', { src: ins.gambar_qr, alt: 'Kode QR pembayaran', class: 'qr-bayar' })]] : []),
+    ...(t.metode === 'qris' && !ins.gambar_qr ? [['Kode QRIS', el('span', { class: 'kode' }, ins.kode_qris || '-')]] : []),
     ...(t.metode === 'va' ? [['Bank', ins.bank], ['Nomor VA', el('span', { class: 'kode' }, ins.nomor_va || '-')]] : []),
+    ...(ins.salin && t.metode === 'qris' ? [['Link QR', tombolSalin(ins.salin, 'Link QR')]] : []),
+    ...(ins.salin && t.metode === 'va' ? [['', tombolSalin(ins.salin, 'Nomor VA')]] : []),
     ['Bayar sebelum', el('span', { id: 'hitung-mundur' })],
+    // mode Payment Link Midtrans: setelah membayar di tab baru, pengguna menempel Order ID untuk diverifikasi server
+    ...(ins.perlu_order_id ? [['Order ID', el('span', {},
+      el('input', { id: 'input-order-id', type: 'text', placeholder: 'Tempel Order ID dari halaman Midtrans', autocomplete: 'off' }),
+      el('button', { type: 'button', class: 'btn utama penuh', onclick: konfirmasiPembayaran }, 'Konfirmasi Pembayaran'),
+      el('span', { class: 'kecil redup' }, 'Setelah membayar, salin Order ID (di bawah jumlah, tanpa tanda #) dari halaman Midtrans lalu tempel di sini.'))]] : []),
   ];
   $('info-transaksi').replaceChildren(...baris.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
-  $('btn-buka-bayar').textContent = ins.judul ? `${ins.judul} (simulasi)` : 'Buka Halaman Pembayaran';
+  $('btn-buka-bayar').textContent = ins.tombol || ins.judul || 'Buka Halaman Pembayaran';
+  $('btn-buka-bayar').classList.toggle('hidden', !ins.url);
   $('status-bayar').textContent = 'Menunggu konfirmasi pembayaran...';
   $('form-bayar').classList.add('hidden');
   $('instruksi-bayar').classList.remove('hidden');
   hentikanPantau();
   timerPantau = setInterval(pantauPembayaran, JEDA_PANTAU);
   perbaruiHitungMundur();
+}
+
+async function konfirmasiPembayaran() {
+  const orderId = ($('input-order-id')?.value || '').trim();
+  if (!transaksi) return;
+  if (!orderId) return notif('Tempel Order ID dari halaman pembayaran Midtrans dulu.', 'galat');
+  try {
+    await api(`/transaksi/${transaksi.id_transaksi}/konfirmasi`, { method: 'POST', body: { order_id: orderId } });
+    $('status-bayar').textContent = 'Pembayaran terverifikasi, mengaktifkan Premium...';
+    pantauPembayaran();
+  } catch (err) {
+    if (err.status !== 401) notif(err.message, 'galat', 10000);
+  }
 }
 
 function perbaruiHitungMundur() {

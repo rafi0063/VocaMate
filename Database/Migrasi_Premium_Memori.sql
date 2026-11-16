@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS memori (
 );
 
 INSERT INTO paket (nama_paket, harga, durasi_hari, kuota_menit, batas_baca_layar, periode_reset)
-SELECT 'Premium', 49000, 30, 120, NULL, 'harian' FROM DUAL
+SELECT 'Premium', 49000, 30, 180, NULL, 'harian' FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM paket WHERE nama_paket = 'Premium');
 
 INSERT INTO suara (nama_suara, deskripsi, kode_suara_tts, jenis)
