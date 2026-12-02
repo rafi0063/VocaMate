@@ -12,6 +12,17 @@ const app = express();
 app.use(cors({ exposedHeaders: ['X-Sample-Rate'] })); // laju sampel audio streaming suara ekspresif
 app.use(express.json({ limit: '8mb' })); // tangkapan layar (UC-07) dikirim sebagai base64
 
+// Penjadwal (kedaluwarsa langganan) dijalankan saat ada request, paling sering sekali per menit.
+// Di hosting serverless (Vercel) proses tidak hidup terus, sehingga setInterval tidak dapat diandalkan.
+let penjadwalTerakhir = 0;
+app.use(async (req, res, next) => {
+  if (Date.now() - penjadwalTerakhir >= 60000) {
+    penjadwalTerakhir = Date.now();
+    await jalankanPenjadwal();
+  }
+  next();
+});
+
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const galat = (res, kode, pesan, extra = {}) => res.status(kode).json({ pesan, ...extra });
 const HARI = { harian: 1, mingguan: 7, bulanan: 30 };
@@ -907,9 +918,9 @@ async function penjadwal() {
       [standar.id_suara, sekarang, sekarang]
     );
 }
-const jalankanPenjadwal = () => penjadwal().catch((e) => console.error('Penjadwal:', e.message));
-setInterval(jalankanPenjadwal, 60000);
-jalankanPenjadwal();
+function jalankanPenjadwal() {
+  return penjadwal().catch((e) => console.error('Penjadwal:', e.message));
+}
 
 // ---------- penanganan error ----------
 app.use((err, req, res, next) => {
@@ -917,8 +928,10 @@ app.use((err, req, res, next) => {
   galat(res, 500, 'Terjadi kesalahan di server.');
 });
 
+module.exports = app; // dipakai Vercel sebagai serverless function
+
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
+if (!process.env.VERCEL) app.listen(PORT, () => {
   console.log('VocaMate server jalan di http://localhost:' + PORT);
   console.log(`Payment Gateway: ${gateway.nama === 'midtrans' ? `Midtrans (${gateway.produksi ? 'PRODUCTION, uang sungguhan' : 'sandbox'}${gateway.konfirmasiManual ? ', mode Payment Link' : ''})` : 'simulasi'}`);
 });

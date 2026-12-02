@@ -177,7 +177,10 @@ async function mtBatalkan(kode) {
 // Gateway simulasi (tanpa uang sungguhan)
 // =====================================================================
 const RAHASIA = process.env.GATEWAY_SECRET || 'rahasia-simulasi-vocamate';
-const BASIS = () => `http://localhost:${process.env.PORT || 3000}`;
+const BASIS = () =>
+  process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : `http://localhost:${process.env.PORT || 3000}`;
 const tagihan = new Map(); // kode_pesanan -> { jumlah, metode, status, referensi, batas }
 
 const tandaTangan = (kode, status, jumlah) =>
