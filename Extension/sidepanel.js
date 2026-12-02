@@ -20,11 +20,59 @@ function el(tag, attrs = {}, ...anak) {
   return e;
 }
 
-const fmtDurasi = (d) => `${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`;
-const fmtMenit = (d) => `${Math.floor(d / 60)} menit`;
+// Ikon dari sprite SVG di sidepanel.html
+function ikon(nama) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('aria-hidden', 'true');
+  const u = document.createElementNS(NS, 'use');
+  u.setAttribute('href', `#i-${nama}`);
+  s.append(u);
+  return s;
+}
+
+const dua = (n) => String(n).padStart(2, '0');
+const fmtDurasi = (d) => `${dua(Math.floor(d / 60))}:${dua(d % 60)}`;
 const fmtTanggal = (t) =>
   new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const fmtJam = (t) => new Date(t).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
 const fmtRupiah = (n) => (Number(n) === 0 ? 'Gratis' : 'Rp' + Number(n).toLocaleString('id-ID'));
+const fmtLama = (d) => (d < 60 ? `${d} dtk` : `${Math.round(d / 60)} mnt`);
+
+// selisih hari kalender antara t dan hari ini (0 = hari ini, 1 = besok, -1 = kemarin)
+function selisihHari(t) {
+  const a = new Date(t);
+  const b = new Date();
+  a.setHours(0, 0, 0, 0);
+  b.setHours(0, 0, 0, 0);
+  return Math.round((a - b) / 86400000);
+}
+
+// "Besok pukul 00.00", "Hari ini pukul 21.00", atau "20 Nov pukul 00.00"
+function fmtReset(t, pemisah = ' pukul ') {
+  const h = selisihHari(t);
+  const hari = h === 0 ? 'Hari ini' : h === 1 ? 'Besok'
+    : new Date(t).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  return `${hari}${pemisah}${fmtJam(t)}`;
+}
+
+const inisial = (nama = '') =>
+  nama.trim().split(/\s+/).slice(0, 2).map((k) => k[0] || '').join('').toUpperCase() || '?';
+
+// warna avatar persona sesuai rancangan: Teman jingga, Pacar Virtual merah muda, Mentor hijau
+function warnaPersona(nama = '') {
+  const n = nama.toLowerCase();
+  if (n.startsWith('teman')) return 'teman';
+  if (n.startsWith('pacar')) return 'pacar';
+  if (n.startsWith('mentor')) return 'mentor';
+  return '';
+}
+
+function avatarPersona(nama, ukuran = '') {
+  return el('span', { class: `avatar-persona ${ukuran}`, 'data-warna': warnaPersona(nama) }, inisial(nama).slice(0, 1));
+}
+
+const sisaBaca = (batas, pakai) => (batas === null ? null : Math.max(0, batas - pakai));
 
 let timerNotif = null;
 function notif(teks, jenis = 'info', lama = 6000) {
@@ -80,6 +128,8 @@ async function api(path, { method = 'GET', body, cekSesi = true } = {}) {
 
 function tampilView(id) {
   for (const v of ['view-masuk', 'view-daftar', 'app']) $(v).classList.toggle('hidden', v !== id);
+  galatForm('galat-masuk', '');
+  galatForm('galat-daftar', '');
 }
 
 const PEMUAT = {
@@ -88,17 +138,75 @@ const PEMUAT = {
   'tab-riwayat': muatRiwayat,
   'tab-memori': muatMemori,
   'tab-upgrade': muatPaket,
-  'tab-akun': muatAkun,
 };
 
 function bukaTab(id) {
+  tutupSub();
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== id));
   document.querySelectorAll('.menu-item').forEach((m) => m.classList.toggle('aktif', m.dataset.tab === id));
   PEMUAT[id]?.();
 }
 
+// Subhalaman (Akun, detail riwayat, kustomisasi, menunggu pembayaran) menutupi header dan menu.
+let subAktif = null;
+function bukaSub(id) {
+  document.querySelectorAll('.sub').forEach((s) => s.classList.toggle('hidden', s.id !== id));
+  $('app').classList.add('mode-sub');
+  subAktif = id;
+  $(id).querySelector('.gulir')?.scrollTo(0, 0);
+}
+
+function tutupSub() {
+  if (!subAktif) return;
+  $(subAktif).classList.add('hidden');
+  $('app').classList.remove('mode-sub');
+  subAktif = null;
+}
+
 document.querySelectorAll('.menu-item').forEach((m) => m.addEventListener('click', () => bukaTab(m.dataset.tab)));
 document.querySelectorAll('[data-ke]').forEach((b) => b.addEventListener('click', () => tampilView(b.dataset.ke)));
+document.querySelectorAll('[data-tab-ke]').forEach((b) => b.addEventListener('click', () => bukaTab(b.dataset.tabKe)));
+document.querySelectorAll('[data-tutup-sub]').forEach((b) =>
+  b.addEventListener('click', () => {
+    const dari = subAktif;
+    tutupSub();
+    if (dari === 'sub-bayar') muatPaket(); // tampilkan banner pembayaran yang belum selesai
+    if (dari === 'sub-kustomisasi') personaKustom = null;
+  })
+);
+$('btn-avatar').addEventListener('click', () => {
+  bukaSub('sub-akun');
+  muatAkun();
+});
+
+// ---------- form masuk/daftar ----------
+
+function galatForm(id, pesan) {
+  $(id).classList.toggle('hidden', !pesan);
+  $(id).querySelector('span').textContent = pesan;
+}
+
+document.querySelectorAll('.btn-lihat-sandi').forEach((b) =>
+  b.addEventListener('click', () => {
+    const input = b.parentElement.querySelector('input');
+    const tampil = input.type === 'password';
+    input.type = tampil ? 'text' : 'password';
+    b.replaceChildren(ikon(tampil ? 'eye-off' : 'eye'));
+    b.setAttribute('aria-label', tampil ? 'Sembunyikan password' : 'Tampilkan password');
+  })
+);
+
+// daftar syarat password dicentang saat diketik
+function cekSyaratSandi() {
+  const p = $('form-daftar').password.value;
+  const syarat = { panjang: p.length >= 8, campur: /[A-Za-z]/.test(p) && /\d/.test(p) };
+  for (const li of $('syarat-sandi').children) {
+    const ok = syarat[li.dataset.syarat];
+    li.classList.toggle('ok', ok);
+    li.querySelector('svg').replaceWith(ikon(ok ? 'check' : 'circle'));
+  }
+}
+$('form-daftar').password.addEventListener('input', cekSyaratSandi);
 
 // ================= UC-01 Registrasi =================
 
@@ -107,19 +215,22 @@ $('form-daftar').addEventListener('submit', async (e) => {
   const f = Object.fromEntries(new FormData(e.target));
   f.nama = f.nama.trim();
   f.email = f.email.trim();
-  if (!f.nama) return notif('Nama tidak boleh kosong atau hanya spasi.', 'galat');
+  const tolak = (pesan) => galatForm('galat-daftar', pesan);
+  if (!f.nama) return tolak('Nama tidak boleh kosong atau hanya spasi.');
   if (!/^\p{L}[\p{L} .'-]*$/u.test(f.nama))
-    return notif('Nama hanya boleh berisi huruf, spasi, titik, apostrof, dan tanda hubung.', 'galat');
+    return tolak('Nama hanya boleh berisi huruf, spasi, titik, apostrof, dan tanda hubung.');
+  if (!/^\S+@\S+\.\S+$/.test(f.email)) return tolak('Format email tidak valid.');
   if (f.password.length < 8 || !/[A-Za-z]/.test(f.password) || !/\d/.test(f.password))
-    return notif('Password minimal 8 karakter, mengandung huruf dan angka.', 'galat');
+    return tolak('Password minimal 8 karakter, mengandung huruf dan angka.');
   try {
     await api('/auth/register', { method: 'POST', body: f });
     e.target.reset();
-    $('form-masuk').email.value = f.email;
+    cekSyaratSandi();
     tampilView('view-masuk');
+    $('form-masuk').email.value = f.email;
     notif('Akun berhasil dibuat. Silakan masuk.', 'sukses');
   } catch (err) {
-    notif(err.message, 'galat');
+    tolak(err.message);
   }
 });
 
@@ -128,6 +239,7 @@ $('form-daftar').addEventListener('submit', async (e) => {
 $('form-masuk').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(e.target));
+  if (!f.email.trim() || !f.password) return galatForm('galat-masuk', 'Email dan password wajib diisi.');
   try {
     const r = await api('/auth/login', { method: 'POST', body: f, cekSesi: false });
     token = r.token;
@@ -136,14 +248,23 @@ $('form-masuk').addEventListener('submit', async (e) => {
     $('notif').classList.add('hidden');
     masukApp();
   } catch (err) {
-    notif(err.message, 'galat');
+    galatForm('galat-masuk', err.message);
+    e.target.password.value = '';
   }
 });
 
 function masukApp() {
   tampilView('app');
   bukaTab('tab-bicara');
+  perbaruiAvatar();
   cekPengingatPremium();
+}
+
+async function perbaruiAvatar() {
+  try {
+    const a = await api('/akun');
+    $('btn-avatar').textContent = inisial(a.nama);
+  } catch { /* avatar tetap "-" */ }
 }
 
 async function keluarLokal() {
@@ -151,6 +272,8 @@ async function keluarLokal() {
   hentikanPantau();
   await hapusLokal(['token', 'tertunda']);
   $('label-paket').classList.add('hidden');
+  $('btn-avatar').textContent = '-';
+  tutupSub();
   tampilView('view-masuk');
 }
 
@@ -164,24 +287,42 @@ $('btn-keluar').addEventListener('click', async () => {
 // ================= Kuota =================
 
 function renderKuota() {
-  $('kuota-sisa').textContent = `${fmtDurasi(sesi.sisa)} / ${fmtMenit(sesi.total)}`;
+  $('kuota-sisa').textContent = fmtDurasi(sesi.sisa);
+  $('kuota-total').textContent = ` / ${fmtDurasi(sesi.total)}`;
+  $('kuota-sisa-sesi').textContent = fmtDurasi(sesi.sisa);
   const persen = sesi.total ? (sesi.sisa / sesi.total) * 100 : 0;
   $('kuota-bar').style.width = persen + '%';
   $('kuota-bar').classList.toggle('rendah', sesi.sisa <= AMBANG_PERINGATAN);
 }
 
 function tampilPaket(nama) {
-  $('label-paket').textContent = nama;
-  $('label-paket').classList.remove('hidden');
+  const premium = nama !== 'Free';
+  const label = $('label-paket');
+  label.replaceChildren(...(premium ? [ikon('crown')] : []), nama);
+  label.classList.toggle('premium', premium);
+  label.classList.remove('hidden');
 }
+
+// nama suara aktif, dipakai di kartu "Ngobrol dengan" dan chip persona saat sesi
+let namaSuaraKini = '';
 
 async function muatKuota() {
   try {
-    const k = await api('/kuota');
+    const [k, p] = await Promise.all([api('/kuota'), api('/personalisasi')]);
     sesi.sisa = k.sisa_kuota_detik;
     sesi.total = k.kuota_total_detik;
     renderKuota();
     tampilPaket(k.paket);
+    $('kuota-reset').textContent = k.reset_pada ? `Reset ${fmtReset(k.reset_pada).replace(/^\w/, (c) => c.toLowerCase())}` : '';
+    const sisa = sisaBaca(k.batas_baca_layar, k.pemakaian_baca_layar);
+    $('kuota-baca').textContent = sisa === null ? 'Baca layar tanpa batas' : `Baca layar: ${sisa} dari ${k.batas_baca_layar} tersisa`;
+
+    const persona = p.persona.find((x) => x.id_persona === p.id_persona_aktif);
+    const kk = p.premium && p.kustomisasi.find((x) => x.id_persona_dasar === p.id_persona_aktif && x.status === 'aktif');
+    namaSuaraKini = p.suara.find((s) => s.id_suara === p.id_suara_aktif)?.nama_suara || '';
+    const nama = (persona?.nama_persona || '-') + (kk?.nama_panggilan ? ` (${kk.nama_panggilan})` : '');
+    $('persona-kini-nama').textContent = namaSuaraKini ? `${nama} · ${namaSuaraKini}` : nama;
+    $('avatar-persona-kini').dataset.warna = warnaPersona(persona?.nama_persona);
   } catch (err) {
     if (err.status !== 401) notif(err.message, 'galat');
   }
@@ -199,7 +340,6 @@ const sesi = {
   total: 0,
   sudahPeringatan: false,
   sela: false,        // jawaban AI terakhir disela pengguna
-  jawabanTerakhir: '',
   kodeSuara: 'id-ID',
   kodeSuaraCadangan: null, // suara peramban bila suara ekspresif (server) gagal
   peringatanSuara: false,  // peringatan suara cadangan sudah ditampilkan di sesi ini
@@ -229,11 +369,14 @@ function setStatus(s) {
 // status saat AI tidak sedang berpikir/berbicara
 const statusDiam = () => (sesi.dijeda ? 'dijeda' : sesi.dibisukan ? 'dibisukan' : 'mendengarkan');
 
-function tambahGelembung(wadah, penutur, teks, disela = false) {
+// persona: nama persona untuk avatar gelembung AI
+function tambahGelembung(wadah, penutur, teks, disela = false, persona = sesi.persona) {
   const g = el('div', { class: `gelembung ${penutur}` }, teks);
   if (disela) g.append(el('span', { class: 'disela' }, '(disela)'));
-  wadah.append(g);
-  g.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  const ai = penutur.startsWith('ai');
+  const baris = el('div', { class: `baris-pesan ${ai ? 'ai' : 'pengguna'}` }, ai ? avatarPersona(persona, 'mini') : null, g);
+  wadah.append(baris);
+  baris.scrollIntoView({ block: 'end', behavior: 'smooth' });
   return g;
 }
 
@@ -243,7 +386,7 @@ function tampilSementara(teks) {
   gelembungSementara.textContent = teks;
 }
 function hapusSementara() {
-  gelembungSementara?.remove();
+  gelembungSementara?.parentElement.remove();
   gelembungSementara = null;
 }
 
@@ -257,6 +400,21 @@ async function izinMikrofon() {
 }
 
 $('btn-mulai').addEventListener('click', mulaiSesi);
+$('btn-orb').addEventListener('click', mulaiSesi);
+
+function setModeBicara(aktif) {
+  $('tab-bicara').dataset.mode = aktif ? 'sesi' : 'idle';
+  $('kontrol-idle').classList.toggle('hidden', aktif);
+  $('kontrol-sesi').classList.toggle('hidden', !aktif);
+}
+
+// tombol Jeda/Bisukan menampilkan ikon dan label sesuai keadaan
+function renderTombolKontrol() {
+  $('btn-jeda').replaceChildren(ikon(sesi.dijeda ? 'play' : 'pause'), el('span', {}, sesi.dijeda ? 'Lanjutkan' : 'Jeda'));
+  $('btn-jeda').classList.toggle('aktif', sesi.dijeda);
+  $('btn-bisu').replaceChildren(ikon(sesi.dibisukan ? 'mic' : 'mic-off'), el('span', {}, sesi.dibisukan ? 'Bunyikan' : 'Bisukan'));
+  $('btn-bisu').classList.toggle('aktif', sesi.dibisukan);
+}
 
 async function mulaiSesi() {
   if (!SR) return notif('Peramban ini tidak mendukung pengenalan ucapan. Gunakan Google Chrome versi terbaru.', 'galat');
@@ -268,6 +426,7 @@ async function mulaiSesi() {
   }
 
   $('btn-mulai').disabled = true;
+  $('btn-orb').disabled = true;
   siapkanAudio(); // harus dalam klik pengguna agar audio streaming boleh diputar
   try {
     const r = await api('/sesi', { method: 'POST' });
@@ -280,22 +439,22 @@ async function mulaiSesi() {
       sisa: r.sisa_kuota_detik,
       sudahPeringatan: false,
       sela: false,
-      jawabanTerakhir: '',
       aiSelesaiPada: 0,
       kodeSuara: r.kode_suara || 'id-ID',
       kodeSuaraCadangan: r.kode_suara_cadangan || null,
       peringatanSuara: false,
       baca: { batas: r.batas_baca_layar, pakai: r.pemakaian_baca_layar },
       antrian: Promise.resolve(),
+      persona: r.persona,
     });
     $('percakapan').replaceChildren();
     catatUcapanAI('');
     catatUcapanAI('');
-    $('persona-aktif').textContent = `Persona: ${r.persona}${r.memori ? ' · Memori aktif' : ''}`;
-    $('btn-jeda').textContent = 'Jeda';
-    $('btn-bisu').textContent = 'Bisukan';
-    $('kontrol-idle').classList.add('hidden');
-    $('kontrol-sesi').classList.remove('hidden');
+    $('persona-aktif').textContent =
+      [r.persona, namaSuaraKini, r.memori ? 'Memori aktif' : ''].filter(Boolean).join(' · ');
+    renderTombolKontrol();
+    setModeBicara(true);
+    $('durasi-sesi').textContent = fmtDurasi(0);
     renderBacaLayar();
     renderKuota();
     setStatus('mendengarkan');
@@ -311,6 +470,7 @@ async function mulaiSesi() {
     }
   } finally {
     $('btn-mulai').disabled = false;
+    $('btn-orb').disabled = false;
   }
 }
 
@@ -319,6 +479,7 @@ function detik() {
   if (!sesi.id || sesi.dijeda || sesi.gangguan) return;
   sesi.durasi++;
   sesi.sisa = Math.max(0, sesi.sisa - 1);
+  $('durasi-sesi').textContent = fmtDurasi(sesi.durasi);
   renderKuota();
   if (!sesi.sudahPeringatan && sesi.sisa <= AMBANG_PERINGATAN) {
     sesi.sudahPeringatan = true;
@@ -329,7 +490,8 @@ function detik() {
 
 // ---------- pengenalan ucapan (STT) ----------
 
-const perluMendengar = () => sesi.id && !sesi.dijeda && !sesi.dibisukan;
+// sesi.tahanMic: mikrofon ditahan selama suara peramban (standar) diputar, lihat bicaraPeramban()
+const perluMendengar = () => sesi.id && !sesi.dijeda && !sesi.dibisukan && !sesi.tahanMic;
 
 function dengarkan() {
   try { pengenal.start(); } catch { /* sudah berjalan */ }
@@ -515,36 +677,65 @@ muatSuara();
 
 // Suara laki-laki Bahasa Indonesia yang dikenal (Windows: Andika; Edge: Ardi Online (Natural)).
 const SUARA_LAKI = ['andika', 'ardi'];
+const lakiLaki = (nama) => SUARA_LAKI.some((n) => nama.toLowerCase().includes(n));
 
 // kode_suara_tts berisi nama suara peramban (misalnya "Google Bahasa Indonesia") atau kode bahasa ("id-ID").
-// Bila suara dengan nama itu tidak ada di perangkat, dipakai suara Bahasa Indonesia lain. Untuk suara laki-laki,
-// dicari dulu suara laki-laki lain; bila tidak ada sama sekali, suara cadangan diputar dengan nada lebih rendah.
-// Mengembalikan { suara, nada }.
+// Bila suara dengan nama itu tidak ada di perangkat, dipakai suara Bahasa Indonesia lain dengan jenis kelamin
+// yang sama (Chrome tidak punya Gadis, Edge tidak punya Google). Bila tidak ada sama sekali, suara cadangan
+// diputar dengan nada lebih rendah (laki-laki) atau lebih tinggi (perempuan). Mengembalikan { suara, nada }.
 function pilihSuara(kode) {
   const k = kode.toLowerCase();
   const persis = daftarSuara.find((v) => v.name.toLowerCase().includes(k));
   if (persis) return { suara: persis, nada: 1 };
   const indo = daftarSuara.filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith('id'));
-  if (SUARA_LAKI.some((n) => k.includes(n))) {
-    const laki = indo.find((v) => SUARA_LAKI.some((n) => v.name.toLowerCase().includes(n)));
+  if (lakiLaki(k)) {
+    const laki = indo.find((v) => lakiLaki(v.name));
     return { suara: laki || indo[0], nada: laki ? 1 : 0.5 };
   }
-  return { suara: daftarSuara.find((v) => v.lang === kode) || indo[0], nada: 1 };
+  // suara perempuan (atau kode bahasa saja): utamakan suara Indonesia yang bukan laki-laki
+  const perempuan = indo.find((v) => !lakiLaki(v.name));
+  if (perempuan) return { suara: perempuan, nada: 1 };
+  return { suara: indo[0], nada: indo[0] ? 1.5 : 1 };
 }
 
-// Memutar teks per kalimat (ujaran panjang sering terpotong di Chrome); onSelesai dipanggil setelah kalimat terakhir.
+let putaranPeramban = 0; // dinaikkan setiap pemutaran baru/dihentikan; pemutaran lama tidak memanggil onSelesai
+// ujaran yang sedang diputar disimpan agar tidak dibuang garbage collector (Chrome lalu tidak memanggil onend)
+let ujaranAktif = [];
+
+// Memutar teks per kalimat (ujaran panjang sering terpotong di Chrome); onSelesai dipanggil sekali setelah
+// kalimat terakhir. Bila dihentikan lewat hentikanSuara(), onSelesai tidak dipanggil.
 function putarSuara(teks, kode, onSelesai) {
   speechSynthesis.cancel();
+  const giliran = ++putaranPeramban;
   const kalimat = teks.match(/[^.!?\n]+[.!?]*/g) || [teks];
   const { suara, nada } = pilihSuara(kode);
-  kalimat.forEach((k, i) => {
+  const ujaran = (ujaranAktif = kalimat.map((k) => {
     const u = new SpeechSynthesisUtterance(k.trim());
     u.lang = suara?.lang || 'id-ID';
     u.pitch = nada;
     if (suara) u.voice = suara;
-    if (i === kalimat.length - 1 && onSelesai) u.onend = onSelesai;
-    speechSynthesis.speak(u);
-  });
+    return u;
+  }));
+  let beres = false;
+  let mulai = false;
+  const awal = Date.now();
+  const tuntas = () => {
+    if (beres) return;
+    beres = true;
+    clearInterval(pantau);
+    if (giliran === putaranPeramban) onSelesai?.();
+  };
+  ujaran[ujaran.length - 1].onend = tuntas;
+  ujaran.forEach((u) => speechSynthesis.speak(u));
+  // Chrome kadang tidak memanggil onend (atau suara gagal diputar), jadi status pemutaran juga dipantau
+  const pantau = setInterval(() => {
+    if (giliran !== putaranPeramban) {
+      beres = true;
+      return clearInterval(pantau);
+    }
+    if (speechSynthesis.speaking || speechSynthesis.pending) mulai = true;
+    else if (mulai || Date.now() - awal > 3000) tuntas();
+  }, 250);
 }
 
 // ---------- suara ekspresif dari server (Gemini TTS, Premium) ----------
@@ -555,7 +746,9 @@ let suaraAI = null; // audio server yang sedang diminta/diputar: { ctrl, audio, 
 
 // Menghentikan semua suara AI: suara peramban maupun audio server (termasuk permintaan yang masih berjalan).
 function hentikanSuara() {
+  putaranPeramban++;
   speechSynthesis.cancel();
+  sesi.tahanMic = 0; // pemanggil (jeda, akhiri) yang menentukan apakah mikrofon dinyalakan lagi
   if (!suaraAI) return;
   const s = suaraAI;
   suaraAI = null;
@@ -697,14 +890,13 @@ async function putarDariServer(path, body, onSelesai, onGagal) {
 }
 
 function bicara(teks) {
-  sesi.jawabanTerakhir = teks;
   catatUcapanAI(teks);
   setStatus('berbicara');
   const selesai = () => {
     sesi.aiSelesaiPada = Date.now();
     if (statusSekarang === 'berbicara') setStatus(statusDiam());
   };
-  if (!suaraServer(sesi.kodeSuara)) return putarSuara(teks, sesi.kodeSuara, selesai);
+  if (!suaraServer(sesi.kodeSuara)) return bicaraPeramban(teks, sesi.kodeSuara, selesai);
 
   // Suara ekspresif dibuat di server dan diputar sambil di-streaming; bila gagal (kuota Gemini, gangguan),
   // lanjut dengan suara peramban supaya percakapan tidak terputus.
@@ -716,7 +908,27 @@ function bicara(teks) {
       sesi.peringatanSuara = true;
       notif(err.data?.pesan || 'Suara ekspresif tidak tersedia saat ini. Sementara memakai suara peramban.', 'peringatan');
     }
-    putarSuara(teks, sesi.kodeSuaraCadangan || 'id-ID', selesai);
+    bicaraPeramban(teks, sesi.kodeSuaraCadangan || 'id-ID', selesai);
+  });
+}
+
+// Gema suara peramban (standar) sering lolos dari penyaring gema: pengenal ucapan mentranskripnya dengan kata
+// yang berbeda sehingga dianggap ucapan pengguna. Karena itu mikrofon dimatikan selama suara peramban diputar
+// dan dinyalakan lagi sesaat setelahnya (suara standar belum bisa disela; pakai tombol Jeda bila perlu).
+const JEDA_BUKA_MIC = 500; // ms setelah suara selesai, menunggu sisa gema di ruangan
+let nomorTahanMic = 0;
+function bicaraPeramban(teks, kode, selesai) {
+  const nomor = ++nomorTahanMic;
+  sesi.tahanMic = nomor;
+  pengenal?.abort();
+  hapusSementara();
+  putarSuara(teks, kode, () => {
+    selesai();
+    setTimeout(() => {
+      if (sesi.tahanMic !== nomor) return; // sudah dihentikan atau ada suara baru
+      sesi.tahanMic = 0;
+      if (perluMendengar()) dengarkan();
+    }, JEDA_BUKA_MIC);
   });
 }
 
@@ -730,7 +942,7 @@ $('btn-jeda').addEventListener('click', () => {
   } else if (!sesi.dibisukan) {
     dengarkan();
   }
-  $('btn-jeda').textContent = sesi.dijeda ? 'Lanjutkan' : 'Jeda';
+  renderTombolKontrol();
   setStatus(statusDiam());
 });
 
@@ -738,8 +950,8 @@ $('btn-jeda').addEventListener('click', () => {
 $('btn-bisu').addEventListener('click', () => {
   sesi.dibisukan = !sesi.dibisukan;
   if (sesi.dibisukan) pengenal.abort();
-  else if (!sesi.dijeda) dengarkan();
-  $('btn-bisu').textContent = sesi.dibisukan ? 'Bunyikan' : 'Bisukan';
+  else if (!sesi.dijeda && !sesi.tahanMic) dengarkan();
+  renderTombolKontrol();
   if (statusSekarang !== 'berpikir' && statusSekarang !== 'berbicara') setStatus(statusDiam());
 });
 
@@ -752,8 +964,7 @@ function tutupSesiLokal() {
   pengenal = null;
   hentikanSuara();
   hapusSementara();
-  $('kontrol-sesi').classList.add('hidden');
-  $('kontrol-idle').classList.remove('hidden');
+  setModeBicara(false);
   $('persona-aktif').textContent = '';
   setStatus('idle');
 }
@@ -767,6 +978,8 @@ async function akhiriSesi(alasan) {
     const r = await api(`/sesi/${id}/akhiri`, { method: 'POST', body: { durasi_aktif_detik: durasi, alasan } });
     sesi.sisa = r.sisa_kuota_detik;
     renderKuota();
+    // pemakaian baca layar di kartu kuota ikut diperbarui (tidak saat logout/hapus akun)
+    if (alasan === 'pengguna' || alasan === 'kuota_habis') muatKuota();
     const awal = alasan === 'kuota_habis' ? 'Kuota habis, sesi diakhiri otomatis.' : 'Sesi selesai.';
     notif(`${awal} Durasi ${fmtDurasi(r.durasi_aktif_detik)}, sisa kuota ${fmtDurasi(r.sisa_kuota_detik)}.`, 'sukses', 8000);
   } catch (err) {
@@ -807,8 +1020,8 @@ window.addEventListener('pagehide', () => {
 
 function renderBacaLayar() {
   const { batas, pakai } = sesi.baca;
-  $('info-baca-layar').textContent =
-    batas === null ? 'Baca layar tanpa batas' : `Baca layar: ${pakai} dari ${batas} kali periode ini`;
+  const sisa = sisaBaca(batas, pakai);
+  $('info-baca-layar').textContent = sisa === null ? '· Tanpa batas' : `· ${sisa} dari ${batas} tersisa`;
 }
 
 // Memperkecil tangkapan layar sebelum dikirim (NFR-03); hasilnya base64 JPEG tanpa awalan data URL.
@@ -866,6 +1079,41 @@ let personaKustom = null; // persona yang sedang dikustomisasi
 
 const ringkasKustomisasi = (k) => [k.nama_panggilan, k.sifat, k.gaya_bicara].filter(Boolean).join(' · ');
 
+// "Santai, akrab · hangat dan ramah" dari gaya bahasa dan nada respons persona
+const deskripsiPersona = (p) =>
+  [p.gaya_bahasa, p.nada_respons?.toLowerCase()].filter(Boolean).join(' · ') || p.deskripsi || '';
+
+const personaTerpilih = () => {
+  const v = document.querySelector('input[name="persona"]:checked')?.value;
+  return dataPersonalisasi?.persona.find((p) => p.id_persona === Number(v));
+};
+
+function renderBannerKustomisasi() {
+  const p = personaTerpilih();
+  $('judul-banner-kustomisasi').textContent = `Kustomisasi kepribadian ${p?.nama_persona || ''}`.trim();
+  $('label-banner-kustomisasi').textContent = dataPersonalisasi?.premium ? 'Atur' : 'Premium';
+}
+
+let jenisSuara = 'standar';
+function tampilJenisSuara(jenis) {
+  jenisSuara = jenis;
+  document.querySelectorAll('.segmen-item').forEach((b) => b.classList.toggle('aktif', b.dataset.jenis === jenis));
+  document.querySelectorAll('#daftar-suara .opsi').forEach((o) => o.classList.toggle('hidden', o.dataset.jenis !== jenis));
+  const premium = dataPersonalisasi?.premium;
+  $('info-suara').textContent = jenis === 'ekspresif'
+    ? (premium ? 'Suara ekspresif dibuat oleh AI dan gayanya mengikuti persona.' : 'Suara ekspresif khusus Pengguna Premium. Kamu tetap bisa mendengarkan pratinjaunya.')
+    : 'Suara standar memakai suara bawaan peramban.';
+}
+document.querySelectorAll('.segmen-item').forEach((b) => b.addEventListener('click', () => tampilJenisSuara(b.dataset.jenis)));
+
+function putarPratinjau(s) {
+  if (sesi.id) return notif('Pratinjau tidak tersedia saat sesi percakapan berjalan.', 'peringatan');
+  if (!suaraServer(s.kode_suara_tts))
+    return putarSuara('Halo, aku VocaMate. Senang bisa ngobrol denganmu.', s.kode_suara_tts || 'id-ID');
+  notif('Menyiapkan pratinjau suara...', 'info', 4000);
+  putarDariServer(`/suara/${s.id_suara}/pratinjau`, {}, null, (err) => notif(err.data?.pesan || err.message, 'galat'));
+}
+
 async function muatPersona() {
   try {
     const r = await api('/personalisasi');
@@ -873,51 +1121,56 @@ async function muatPersona() {
     $('daftar-persona').replaceChildren(
       ...r.persona.map((p) => {
         const kk = r.kustomisasi.find((k) => k.id_persona_dasar === p.id_persona);
+        const input = el('input', { type: 'radio', name: 'persona', value: p.id_persona, checked: p.id_persona === r.id_persona_aktif });
+        input.addEventListener('change', renderBannerKustomisasi);
         return el('label', { class: 'opsi' },
-          el('input', { type: 'radio', name: 'persona', value: p.id_persona, checked: p.id_persona === r.id_persona_aktif }),
+          input,
+          avatarPersona(p.nama_persona),
           el('span', { class: 'isi' },
             el('b', {}, p.nama_persona),
-            p.deskripsi || '',
+            el('span', {}, deskripsiPersona(p)),
             kk ? el('span', { class: 'ringkas' },
-              `Kustomisasi${kk.status === 'nonaktif' || !r.premium ? ' (nonaktif)' : ''}: ${ringkasKustomisasi(kk)}`) : null,
-            el('button', {
-              type: 'button',
-              class: 'tautan',
-              onclick: (e) => {
-                e.preventDefault();
-                bukaKustomisasi(p);
-              },
-            }, r.premium ? 'Kustomisasi kepribadian' : 'Kustomisasi kepribadian (Premium)')));
+              `Kustomisasi${kk.status === 'nonaktif' || !r.premium ? ' (nonaktif)' : ''}: ${ringkasKustomisasi(kk)}`) : null),
+          el('span', { class: 'cek' }, ikon('check')));
       })
     );
+    renderBannerKustomisasi();
+
+    const ekspresif = r.suara.filter((s) => s.jenis === 'ekspresif').length;
+    $('jumlah-ekspresif').textContent = ekspresif ? ` · ${ekspresif}` : '';
+    $('ikon-kunci-ekspresif').classList.toggle('hidden', r.premium);
     $('daftar-suara').replaceChildren(
       ...r.suara.map((s) => {
         const terkunci = s.jenis === 'ekspresif' && !r.premium;
-        return el('label', { class: 'opsi' + (terkunci ? ' terkunci' : '') },
+        return el('label', { class: 'opsi' + (terkunci ? ' terkunci' : ''), 'data-jenis': s.jenis },
           el('input', { type: 'radio', name: 'suara', value: s.id_suara, checked: s.id_suara === r.id_suara_aktif, disabled: terkunci }),
           el('span', { class: 'isi' },
-            el('b', {}, s.nama_suara + (s.jenis === 'ekspresif' ? ' (Premium)' : '')),
-            s.deskripsi || '',
-            el('br'),
-            el('button', {
-              type: 'button',
-              class: 'tautan',
-              onclick: (e) => {
-                e.preventDefault();
-                if (sesi.id) return notif('Pratinjau tidak tersedia saat sesi percakapan berjalan.', 'peringatan');
-                if (!suaraServer(s.kode_suara_tts))
-                  return putarSuara('Halo, aku VocaMate. Senang bisa ngobrol denganmu.', s.kode_suara_tts || 'id-ID');
-                notif('Menyiapkan pratinjau suara...', 'info', 4000);
-                putarDariServer(`/suara/${s.id_suara}/pratinjau`, {}, null, (err) =>
-                  notif(err.data?.pesan || err.message, 'galat'));
-              },
-            }, 'Dengarkan pratinjau')));
+            el('b', {}, s.nama_suara),
+            el('span', {}, s.deskripsi || '')),
+          el('button', {
+            type: 'button',
+            class: 'btn-putar',
+            title: 'Dengarkan pratinjau',
+            'aria-label': `Dengarkan pratinjau ${s.nama_suara}`,
+            onclick: (e) => {
+              e.preventDefault();
+              putarPratinjau(s);
+            },
+          }, ikon('play')),
+          el('span', { class: 'cek' }, ikon('check')));
       })
     );
+    const aktif = r.suara.find((s) => s.id_suara === r.id_suara_aktif);
+    tampilJenisSuara(aktif?.jenis || 'standar');
   } catch (err) {
     if (err.status !== 401) notif(err.message, 'galat');
   }
 }
+
+$('btn-buka-kustomisasi').addEventListener('click', () => {
+  const p = personaTerpilih();
+  if (p) bukaKustomisasi(p);
+});
 
 $('btn-simpan-persona').addEventListener('click', async () => {
   const persona = document.querySelector('input[name="persona"]:checked');
@@ -940,7 +1193,7 @@ function bukaKustomisasi(p) {
   personaKustom = p;
   const r = dataPersonalisasi;
   const kk = r.kustomisasi.find((k) => k.id_persona_dasar === p.id_persona);
-  $('judul-kustomisasi').textContent = `Kustomisasi ${p.nama_persona}`;
+  $('judul-kustomisasi').textContent = `Persona ${p.nama_persona}`;
   const f = $('form-kepribadian');
   for (const k of ['nama_panggilan', 'sifat', 'gaya_bicara']) f[k].value = kk?.[k] || '';
   $('isian-kustomisasi').disabled = !r.premium;
@@ -954,16 +1207,31 @@ function bukaKustomisasi(p) {
   }
   info.classList.toggle('hidden', !info.childNodes.length);
   $('btn-reset-kustomisasi').classList.toggle('hidden', !kk);
-  $('panel-kustomisasi').classList.remove('hidden');
-  $('panel-kustomisasi').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  renderPratinjauKustomisasi();
+  bukaSub('sub-kustomisasi');
 }
+
+// pratinjau sapaan dan penghitung karakter mengikuti isian
+function renderPratinjauKustomisasi() {
+  if (!personaKustom) return;
+  const f = $('form-kepribadian');
+  const nama = f.nama_panggilan.value.trim();
+  const avatar = $('pratinjau-avatar');
+  avatar.textContent = inisial(nama || personaKustom.nama_persona).slice(0, 1);
+  avatar.dataset.warna = warnaPersona(personaKustom.nama_persona);
+  $('pratinjau-teks').textContent = nama
+    ? `"Hai, aku ${nama}! Ada cerita seru apa hari ini?"`
+    : `"Hai, aku ${personaKustom.nama_persona.toLowerCase()} ngobrolmu! Ada cerita seru apa hari ini?"`;
+  document.querySelectorAll('.penghitung').forEach((p) => {
+    p.textContent = `${f[p.dataset.untuk].value.length} / 255`;
+  });
+}
+$('form-kepribadian').addEventListener('input', renderPratinjauKustomisasi);
 
 function tutupKustomisasi() {
   personaKustom = null;
-  $('panel-kustomisasi').classList.add('hidden');
+  tutupSub();
 }
-
-$('btn-tutup-kustomisasi').addEventListener('click', tutupKustomisasi);
 
 $('form-kepribadian').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -999,21 +1267,50 @@ $('btn-reset-kustomisasi').addEventListener('click', async () => {
 
 let riwayatTerpilih = null;
 
+// Kelompok tanggal: Hari ini, Kemarin, Minggu ini, Lebih lama
+function grupTanggal(t) {
+  const h = selisihHari(t);
+  if (h === 0) return 'Hari ini';
+  if (h === -1) return 'Kemarin';
+  if (h > -7) return 'Minggu ini';
+  return 'Lebih lama';
+}
+
+// jam untuk hari ini/kemarin, nama hari untuk minggu ini, tanggal untuk yang lebih lama
+function waktuRiwayat(t) {
+  const g = grupTanggal(t);
+  if (g === 'Hari ini' || g === 'Kemarin') return fmtJam(t);
+  if (g === 'Minggu ini') return new Date(t).toLocaleDateString('id-ID', { weekday: 'short' });
+  return new Date(t).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+}
+
 async function muatRiwayat() {
-  $('riwayat-detail').classList.add('hidden');
-  $('riwayat-daftar').classList.remove('hidden');
   try {
     const r = await api('/riwayat');
+    $('riwayat-jumlah').textContent = `${r.sesi.length} sesi tersimpan`;
     if (!r.sesi.length) {
-      $('riwayat-daftar').replaceChildren(el('p', { class: 'redup' }, 'Riwayat percakapan masih kosong.'));
+      $('riwayat-daftar').replaceChildren(el('p', { class: 'kosong' }, 'Riwayat percakapan masih kosong. Mulai ngobrol di tab Bicara.'));
       return;
     }
+    const grup = new Map();
+    for (const s of r.sesi) {
+      const g = grupTanggal(s.waktu_mulai);
+      if (!grup.has(g)) grup.set(g, []);
+      grup.get(g).push(s);
+    }
     $('riwayat-daftar').replaceChildren(
-      ...r.sesi.map((s) =>
-        el('button', { class: 'item', onclick: () => bukaRiwayat(s.id_sesi) },
-          el('b', {}, s.nama_persona),
-          el('div', { class: 'meta' }, `${fmtTanggal(s.waktu_mulai)} · ${fmtDurasi(s.durasi_aktif_detik)}`))
-      )
+      ...[...grup].flatMap(([judul, daftar]) => [
+        el('h3', { class: 'grup-judul' }, judul.toUpperCase()),
+        el('div', { class: 'kartu grup' },
+          ...daftar.map((s) =>
+            el('button', { class: 'item-riwayat', onclick: () => bukaRiwayat(s.id_sesi) },
+              avatarPersona(s.nama_persona),
+              el('span', { class: 'isi' },
+                el('span', { class: 'atas' },
+                  el('b', {}, s.nama_persona),
+                  el('span', {}, `${waktuRiwayat(s.waktu_mulai)} · ${fmtLama(s.durasi_aktif_detik)}`)),
+                el('span', { class: 'cuplikan' }, s.cuplikan ? `"${s.cuplikan}"` : 'Tanpa transkrip'))))),
+      ])
     );
   } catch (err) {
     if (err.status !== 401) notif(err.message, 'galat');
@@ -1024,26 +1321,31 @@ async function bukaRiwayat(id) {
   try {
     const r = await api(`/riwayat/${id}`);
     riwayatTerpilih = id;
-    $('riwayat-judul').textContent = `${r.persona} · ${fmtTanggal(r.waktu_mulai)}`;
+    const avatar = $('riwayat-avatar');
+    avatar.textContent = inisial(r.persona).slice(0, 1);
+    avatar.dataset.warna = warnaPersona(r.persona);
+    $('riwayat-judul').textContent = `Sesi dengan ${r.persona}`;
+    const tanggal = new Date(r.waktu_mulai).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+    const lama = Math.round((r.durasi_aktif_detik || 0) / 60);
+    $('riwayat-meta').textContent = `${tanggal} · ${fmtJam(r.waktu_mulai)} · ${lama ? `${lama} menit` : `${r.durasi_aktif_detik || 0} detik`}`;
     const wadah = $('riwayat-transkrip');
     wadah.replaceChildren();
-    if (!r.transkrip.length) wadah.append(el('p', { class: 'redup' }, 'Sesi ini tidak memiliki transkrip.'));
-    r.transkrip.forEach((t) => tambahGelembung(wadah, t.penutur, t.isi_teks, t.disela));
-    $('riwayat-daftar').classList.add('hidden');
-    $('riwayat-detail').classList.remove('hidden');
-    window.scrollTo(0, 0);
+    if (!r.transkrip.length) wadah.append(el('p', { class: 'kosong' }, 'Sesi ini tidak memiliki transkrip.'));
+    r.transkrip.forEach((t) => tambahGelembung(wadah, t.penutur, t.isi_teks, t.disela, r.persona));
+    if (r.waktu_selesai)
+      wadah.append(el('span', { class: 'chip penanda-akhir' }, `Sesi berakhir · ${fmtJam(r.waktu_selesai)}`));
+    bukaSub('sub-riwayat');
   } catch (err) {
     if (err.status !== 401) notif(err.message, 'galat');
   }
 }
-
-$('btn-kembali-riwayat').addEventListener('click', muatRiwayat);
 
 $('btn-hapus-riwayat').addEventListener('click', async () => {
   if (!confirm('Hapus sesi ini beserta transkripnya?')) return;
   try {
     await api(`/riwayat/${riwayatTerpilih}`, { method: 'DELETE' });
     notif('Riwayat dihapus.', 'sukses');
+    tutupSub();
     muatRiwayat();
   } catch (err) {
     if (err.status !== 401) notif(err.message, 'galat');
@@ -1056,57 +1358,73 @@ const NAMA_METODE = { qris: 'QRIS', ewallet: 'E-wallet', va: 'Virtual Account' }
 const JEDA_PANTAU = 3000; // pemeriksaan status pembayaran berkala
 let transaksi = null;
 let timerPantau = null;
+let timerHitung = null;
+let daftarPaket = [];
 
-const fiturPaket = (p) => [
-  `Kuota ${p.kuota_menit} menit per periode ${p.periode_reset}`,
-  `Baca layar ${p.batas_baca_layar === null ? 'tanpa batas' : p.batas_baca_layar + ' kali per periode'}`,
-  ...(Number(p.harga) > 0
-    ? ['Suara ekspresif yang lebih natural', 'Memori jangka panjang']
-    : ['Persona Teman, Pacar Virtual, dan Mentor', 'Suara standar']),
+const PERIODE = { harian: 'hari', mingguan: 'minggu', bulanan: 'bulan' };
+const lamaKuota = (menit) => (menit >= 60 && menit % 60 === 0 ? `${menit / 60} jam` : `${menit} menit`);
+
+// fitur paket berbayar; [teks tebal, teks biasa]
+const fiturPaket = (p, jumlahEkspresif) => [
+  [lamaKuota(p.kuota_menit), ` bicara per ${PERIODE[p.periode_reset] || p.periode_reset}`],
+  ['', p.batas_baca_layar === null ? 'Baca layar tanpa batas' : `Baca layar ${p.batas_baca_layar} kali per ${PERIODE[p.periode_reset]}`],
+  ['', jumlahEkspresif ? `${jumlahEkspresif} suara ekspresif` : 'Suara ekspresif'],
+  ['', 'Kustomisasi kepribadian AI'],
+  ['', 'Memori jangka panjang'],
 ];
 
 async function muatPaket() {
   try {
-    const [r, l] = await Promise.all([api('/paket'), api('/langganan')]);
-    tampilStatusLangganan(l);
+    const [r, l, p] = await Promise.all([api('/paket'), api('/langganan'), api('/personalisasi')]);
+    daftarPaket = r.paket;
+    const jumlahEkspresif = p.suara.filter((s) => s.jenis === 'ekspresif').length;
+    tampilStatusLangganan(l, r.paket.find((x) => Number(x.harga) === 0));
+    const berbayar = r.paket.filter((x) => Number(x.harga) > 0);
     $('daftar-paket').replaceChildren(
-      ...r.paket.map((p) => {
-        const berbayar = Number(p.harga) > 0;
-        const kini = berbayar ? l.premium : !l.premium;
-        const isi = el('span', { class: 'isi' },
-          el('b', {}, `${p.nama_paket}${kini ? ' · Paket kamu' : ''}`),
-          `${fmtRupiah(p.harga)}${p.durasi_hari ? ` / ${p.durasi_hari} hari` : ''}`,
-          el('ul', { class: 'fitur' }, ...fiturPaket(p).map((f) => el('li', {}, f))));
-        return berbayar
-          ? el('label', { class: 'opsi' }, el('input', { type: 'radio', name: 'paket', value: p.id_paket, 'data-harga': p.harga }), isi)
-          : el('div', { class: 'opsi statis' }, isi);
-      })
+      ...berbayar.map((x, i) =>
+        el('label', { class: 'kartu-paket' },
+          el('input', { type: 'radio', name: 'paket', value: x.id_paket, checked: i === 0 }),
+          l.premium ? el('span', { class: 'kini' }, 'Paket kamu') : null,
+          el('span', { class: 'nama' }, ikon('crown'), x.nama_paket),
+          el('div', { class: 'harga' }, fmtRupiah(x.harga), x.durasi_hari ? el('small', {}, ` / ${x.durasi_hari} hari`) : null),
+          el('ul', {}, ...fiturPaket(x, jumlahEkspresif).map(([tebal, biasa]) =>
+            el('li', {}, ikon('check'), el('span', {}, tebal ? el('b', {}, tebal) : null, biasa))))))
     );
-    const pertama = document.querySelector('input[name="paket"]');
-    if (pertama) pertama.checked = true;
     $('btn-bayar').textContent = l.premium ? 'Perpanjang Premium' : 'Upgrade ke Premium';
-    if (l.transaksi_menunggu) tampilInstruksi(l.transaksi_menunggu);
-    else tampilFormBayar(Boolean(pertama));
+    $('form-bayar').classList.toggle('hidden', !berbayar.length);
+
+    // pembayaran yang belum selesai tetap dipantau; halamannya bisa dibuka lagi
+    $('pembayaran-menunggu').classList.toggle('hidden', !l.transaksi_menunggu);
+    if (l.transaksi_menunggu) {
+      transaksi = l.transaksi_menunggu;
+      if (!timerPantau) timerPantau = setInterval(pantauPembayaran, JEDA_PANTAU);
+    } else if (subAktif !== 'sub-bayar') {
+      hentikanPantau();
+      transaksi = null;
+    }
   } catch (err) {
     if (err.status !== 401) notif(err.message, 'galat');
   }
 }
 
-function tampilStatusLangganan(l) {
+function tampilStatusLangganan(l, free) {
   const kotak = $('status-langganan');
   kotak.classList.toggle('premium', l.premium);
-  if (!l.premium) return (kotak.textContent = 'Kamu memakai paket Free.');
+  kotak.classList.toggle('abu', !l.premium);
+  if (!l.premium) {
+    const rincian = free
+      ? `: ${lamaKuota(free.kuota_menit)} bicara dan ${free.batas_baca_layar === null ? 'baca layar tanpa batas' : `${free.batas_baca_layar} kali baca layar`} per ${PERIODE[free.periode_reset] || 'hari'}.`
+      : '.';
+    return kotak.replaceChildren('Paket kamu sekarang ', el('b', {}, 'Free'), rincian);
+  }
   const sisaHari = Math.ceil((new Date(l.berakhir) - Date.now()) / 86400000);
-  kotak.textContent = `Premium aktif sampai ${fmtTanggal(l.berakhir)}` +
-    (sisaHari <= 3 ? ` (tinggal ${sisaHari} hari, segera perpanjang).` : '.');
+  kotak.replaceChildren('Paket kamu sekarang ', el('b', {}, 'Premium'), `, aktif sampai ${fmtTanggal(l.berakhir)}` +
+    (sisaHari <= 3 ? ` (tinggal ${sisaHari} hari, segera perpanjang).` : '.'));
 }
 
-function tampilFormBayar(ada) {
-  hentikanPantau();
-  transaksi = null;
-  $('form-bayar').classList.toggle('hidden', !ada);
-  $('instruksi-bayar').classList.add('hidden');
-}
+$('btn-lanjut-bayar').addEventListener('click', () => {
+  if (transaksi) tampilInstruksi(transaksi);
+});
 
 $('btn-bayar').addEventListener('click', async () => {
   const paket = document.querySelector('input[name="paket"]:checked');
@@ -1139,36 +1457,52 @@ function tampilInstruksi(t) {
         }
       },
     }, `Salin ${label.toLowerCase()}`);
+
+  // area utama: gambar QR (Midtrans), kode QRIS (simulasi), nomor VA, atau petunjuk e-wallet
+  const area = $('area-bayar');
+  area.classList.toggle('ada-gambar', Boolean(ins.gambar_qr));
+  if (ins.gambar_qr) {
+    area.replaceChildren(el('img', { src: ins.gambar_qr, alt: 'Kode QR pembayaran' }));
+    $('petunjuk-bayar').textContent = 'Pindai dengan aplikasi bank atau e-wallet.';
+  } else if (t.metode === 'qris') {
+    area.replaceChildren(ikon('qr'), 'Kode QR dari gateway', ins.kode_qris ? el('span', { class: 'kode kecil' }, ins.kode_qris) : null);
+    $('petunjuk-bayar').textContent = 'Pindai dengan aplikasi bank atau e-wallet.';
+  } else if (t.metode === 'va') {
+    area.replaceChildren(el('span', {}, `Virtual Account ${ins.bank || ''}`.trim()), el('span', { class: 'kode' }, ins.nomor_va || '-'));
+    $('petunjuk-bayar').textContent = 'Transfer lewat ATM, m-banking, atau internet banking ke nomor di atas.';
+  } else {
+    area.replaceChildren(ikon('external'), 'Lanjutkan di aplikasi e-wallet');
+    $('petunjuk-bayar').textContent = 'Klik tombol di bawah untuk membuka halaman pembayaran e-wallet.';
+  }
+  if (ins.salin) area.append(tombolSalin(ins.salin, t.metode === 'va' ? 'Nomor VA' : 'Link QR'));
+
+  const paket = daftarPaket.find((p) => p.id_paket === t.id_paket);
   const baris = [
-    ['Kode pesanan', t.kode_pesanan],
-    ['Jumlah', fmtRupiah(t.jumlah)],
+    ['Paket', paket ? `${paket.nama_paket}${paket.durasi_hari ? ` · ${paket.durasi_hari} hari` : ''}` : 'Premium'],
     ['Metode', NAMA_METODE[t.metode]],
-    // Midtrans mengirim gambar QR; gateway simulasi hanya teks
-    ...(ins.gambar_qr ? [['Kode QR', el('img', { src: ins.gambar_qr, alt: 'Kode QR pembayaran', class: 'qr-bayar' })]] : []),
-    ...(t.metode === 'qris' && !ins.gambar_qr ? [['Kode QRIS', el('span', { class: 'kode' }, ins.kode_qris || '-')]] : []),
-    ...(t.metode === 'va' ? [['Bank', ins.bank], ['Nomor VA', el('span', { class: 'kode' }, ins.nomor_va || '-')]] : []),
-    ...(ins.salin && t.metode === 'qris' ? [['Link QR', tombolSalin(ins.salin, 'Link QR')]] : []),
-    ...(ins.salin && t.metode === 'va' ? [['', tombolSalin(ins.salin, 'Nomor VA')]] : []),
-    ['Bayar sebelum', el('span', { id: 'hitung-mundur' })],
-    // mode Payment Link Midtrans: setelah membayar di tab baru, pengguna menempel Order ID untuk diverifikasi server
-    ...(ins.perlu_order_id ? [['Order ID', el('span', {},
-      el('input', { id: 'input-order-id', type: 'text', placeholder: 'Tempel Order ID dari halaman Midtrans', autocomplete: 'off' }),
-      el('button', { type: 'button', class: 'btn utama penuh', onclick: konfirmasiPembayaran }, 'Konfirmasi Pembayaran'),
-      el('span', { class: 'kecil redup' }, 'Setelah membayar, salin Order ID (di bawah jumlah, tanpa tanda #) dari halaman Midtrans lalu tempel di sini.'))]] : []),
+    ['No. transaksi', el('span', { class: 'kode' }, t.kode_pesanan)],
+    ['Total', fmtRupiah(t.jumlah), 'total'],
   ];
-  $('info-transaksi').replaceChildren(...baris.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
-  $('btn-buka-bayar').textContent = ins.tombol || ins.judul || 'Buka Halaman Pembayaran';
+  $('info-transaksi').replaceChildren(
+    ...baris.map(([k, v, kelas]) => el('div', { class: kelas || '' }, el('dt', {}, k), el('dd', {}, v))));
+
+  // mode Payment Link Midtrans: setelah membayar di tab baru, pengguna menempel Order ID untuk diverifikasi server
+  $('konfirmasi-order').classList.toggle('hidden', !ins.perlu_order_id);
+  $('input-order-id').value = '';
+  $('btn-buka-bayar').querySelector('span').textContent = ins.tombol || ins.judul || 'Buka Halaman Pembayaran';
   $('btn-buka-bayar').classList.toggle('hidden', !ins.url);
   $('status-bayar').textContent = 'Menunggu konfirmasi pembayaran...';
-  $('form-bayar').classList.add('hidden');
-  $('instruksi-bayar').classList.remove('hidden');
+  bukaSub('sub-bayar');
   hentikanPantau();
   timerPantau = setInterval(pantauPembayaran, JEDA_PANTAU);
+  timerHitung = setInterval(perbaruiHitungMundur, 1000);
   perbaruiHitungMundur();
 }
 
+$('btn-konfirmasi-order').addEventListener('click', konfirmasiPembayaran);
+
 async function konfirmasiPembayaran() {
-  const orderId = ($('input-order-id')?.value || '').trim();
+  const orderId = $('input-order-id').value.trim();
   if (!transaksi) return;
   if (!orderId) return notif('Tempel Order ID dari halaman pembayaran Midtrans dulu.', 'galat');
   try {
@@ -1181,14 +1515,16 @@ async function konfirmasiPembayaran() {
 }
 
 function perbaruiHitungMundur() {
+  if (!transaksi) return;
   const sisa = Math.max(0, Math.floor((new Date(transaksi.batas_waktu_bayar) - Date.now()) / 1000));
-  const e = $('hitung-mundur');
-  if (e) e.textContent = `${fmtTanggal(transaksi.batas_waktu_bayar)} (${fmtDurasi(sisa)} lagi)`;
+  $('hitung-mundur').textContent = fmtDurasi(sisa);
 }
 
 function hentikanPantau() {
   clearInterval(timerPantau);
+  clearInterval(timerHitung);
   timerPantau = null;
+  timerHitung = null;
 }
 
 async function pantauPembayaran() {
@@ -1198,6 +1534,8 @@ async function pantauPembayaran() {
     const t = await api(`/transaksi/${transaksi.id_transaksi}`);
     if (t.status === 'menunggu') return;
     hentikanPantau();
+    transaksi = null;
+    if (subAktif === 'sub-bayar') tutupSub();
     if (t.status === 'berhasil') {
       notif(`Pembayaran berhasil. Premium aktif sampai ${fmtTanggal(t.premium_berakhir)}.`, 'sukses', 10000);
       muatKuota(); // label paket di header ikut diperbarui
@@ -1225,6 +1563,9 @@ $('btn-batal-bayar').addEventListener('click', async () => {
   } catch (err) {
     if (err.status !== 401 && err.status !== 409) notif(err.message, 'galat');
   }
+  hentikanPantau();
+  transaksi = null;
+  tutupSub();
   muatPaket();
 });
 
@@ -1260,32 +1601,40 @@ async function muatMemori() {
     }
     info.classList.toggle('hidden', !info.childNodes.length);
 
+    $('jumlah-memori').textContent = `${r.butir.length} hal tersimpan`;
     $('btn-hapus-semua-memori').classList.toggle('hidden', !r.butir.length);
     if (!r.butir.length) {
-      $('daftar-memori').replaceChildren(el('p', { class: 'redup' }, 'Memori masih kosong.'));
+      $('daftar-memori').replaceChildren(el('p', { class: 'kosong' }, 'Memori masih kosong.'));
       return;
     }
-    $('daftar-memori').replaceChildren(...r.butir.map(itemMemori));
+    $('daftar-memori').replaceChildren(el('div', { class: 'kartu daftar-kartu' }, ...r.butir.map(itemMemori)));
   } catch (err) {
     if (err.status !== 401) notif(err.message, 'galat');
   }
 }
 
 function itemMemori(m) {
-  const item = el('div', { class: 'item statis' });
-  const tampil = () => item.replaceChildren(
-    el('div', {}, m.isi_memori),
-    el('div', { class: 'meta' }, `Dicatat ${fmtTanggal(m.dibuat_pada)}`),
-    el('div', { class: 'aksi' },
-      infoMemori.premium ? el('button', { class: 'tautan', onclick: ubah }, 'Ubah') : null,
-      el('button', { class: 'tautan bahaya', onclick: hapus }, 'Hapus'))
-  );
+  const item = el('div');
+  const tampil = () => {
+    item.className = 'item-memori';
+    item.replaceChildren(
+      el('span', { class: 'teks', title: `Dicatat ${fmtTanggal(m.dibuat_pada)}` }, m.isi_memori),
+      infoMemori.premium ? el('button', { class: 'btn-ikon', title: 'Ubah', 'aria-label': 'Ubah memori', onclick: ubah }, ikon('pencil')) : null,
+      el('button', { class: 'btn-ikon bahaya', title: 'Hapus', 'aria-label': 'Hapus memori', onclick: hapus }, ikon('trash')));
+  };
   function ubah() {
-    const isian = el('textarea', { maxlength: 500 });
+    const isian = el('input', { type: 'text', maxlength: 500 });
     isian.value = m.isi_memori;
-    item.replaceChildren(isian, el('div', { class: 'aksi' },
-      el('button', { class: 'tautan', onclick: () => simpan(isian.value) }, 'Simpan'),
-      el('button', { class: 'tautan', onclick: tampil }, 'Batal')));
+    isian.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') simpan(isian.value);
+      if (e.key === 'Escape') tampil();
+    });
+    item.className = 'ubah-memori';
+    item.replaceChildren(
+      el('label', { class: 'bidang' }, 'Ubah memori', isian),
+      el('div', { class: 'aksi' },
+        el('button', { class: 'tautan redup', onclick: tampil }, 'Batal'),
+        el('button', { class: 'btn utama', onclick: () => simpan(isian.value) }, 'Simpan')));
     isian.focus();
   }
   async function simpan(isi) {
@@ -1341,16 +1690,22 @@ $('btn-hapus-semua-memori').addEventListener('click', async () => {
 async function muatAkun() {
   try {
     const a = await api('/akun');
+    $('akun-avatar').textContent = inisial(a.nama);
+    $('btn-avatar').textContent = inisial(a.nama);
+    $('akun-nama').textContent = a.nama;
+    $('akun-email').textContent = a.email;
+    const premium = a.paket !== 'Free';
+    const sisa = sisaBaca(a.batas_baca_layar, a.pemakaian_baca_layar);
     const baris = [
-      ['Nama', a.nama],
-      ['Email', a.email],
-      ['Paket', a.paket],
-      ['Sisa kuota', `${fmtDurasi(a.sisa_kuota_detik)} dari ${fmtMenit(a.kuota_total_detik)}`],
-      ['Reset kuota', fmtTanggal(a.reset_pada)],
-      ['Baca layar', a.batas_baca_layar === null ? 'Tanpa batas' : `${a.pemakaian_baca_layar} dari ${a.batas_baca_layar} kali`],
-      ['Masa Premium', a.premium_berakhir ? fmtTanggal(a.premium_berakhir) : 'Tidak aktif'],
+      ['Paket', el('span', { class: 'lencana' + (premium ? ' premium' : '') }, ...(premium ? [ikon('crown')] : []), a.paket)],
+      ['Sisa kuota bicara', `${Math.floor(a.sisa_kuota_detik / 60)} mnt ${a.sisa_kuota_detik % 60} dtk`],
+      ['Sisa baca layar', sisa === null ? 'Tanpa batas' : `${sisa} dari ${a.batas_baca_layar}`],
+      ['Kuota direset', fmtReset(a.reset_pada, ', ')],
+      ['Masa berlaku Premium', a.premium_berakhir
+        ? fmtTanggal(a.premium_berakhir)
+        : el('button', { class: 'tautan garis', onclick: () => bukaTab('tab-upgrade') }, 'Upgrade')],
     ];
-    $('info-akun').replaceChildren(...baris.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+    $('info-akun').replaceChildren(...baris.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v))));
     tampilPaket(a.paket);
   } catch (err) {
     if (err.status !== 401) notif(err.message, 'galat');

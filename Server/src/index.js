@@ -18,6 +18,7 @@ const HARI = { harian: 1, mingguan: 7, bulanan: 30 };
 const teks = (v) => (typeof v === 'string' ? v.trim() : '');
 // nama: huruf (termasuk beraksen), spasi, titik, apostrof, dan tanda hubung; tolak simbol seperti ; = -- /* */
 const POLA_NAMA = /^\p{L}[\p{L} .'-]*$/u;
+const BATAS_GAGAL_LOGIN = 5;
 
 // Status Premium diturunkan dari tabel langganan (SDD 3.4.1): Premium bila ada langganan aktif
 // yang sedang berjalan. Langganan perpanjangan yang belum dimulai tidak dihitung di sini.
@@ -126,7 +127,7 @@ app.post('/auth/register', async (req, res) => {
     await conn.beginTransaction();
     const [u] = await conn.query('INSERT INTO pengguna (nama,email,password_hash) VALUES (?,?,?)', [nama, email, hash]);
     const [[persona]] = await conn.query('SELECT id_persona FROM persona WHERE is_standar = TRUE LIMIT 1');
-    const [[suara]] = await conn.query("SELECT id_suara FROM suara WHERE jenis = 'standar' LIMIT 1");
+    const [[suara]] = await conn.query("SELECT id_suara FROM suara WHERE jenis = 'standar' AND status = 'aktif' ORDER BY id_suara LIMIT 1");
     const [[paket]] = await conn.query("SELECT * FROM paket WHERE nama_paket = 'Free' LIMIT 1");
     await conn.query(
       'INSERT INTO pengaturan_pengguna (id_pengguna,id_persona_aktif,id_suara_aktif) VALUES (?,?,?)',
@@ -158,11 +159,15 @@ app.post('/auth/login', async (req, res) => {
   if (!u || !(await bcrypt.compare(password, u.password_hash))) {
     if (u) { // 5 kali gagal -> tahan login 15 menit
       const gagal = u.jumlah_gagal_login + 1;
-      if (gagal >= 5)
+      if (gagal >= BATAS_GAGAL_LOGIN) {
         await pool.query('UPDATE pengguna SET jumlah_gagal_login = 0, login_ditahan_sampai = ? WHERE id_pengguna = ?',
           [new Date(Date.now() + 15 * 60000), u.id_pengguna]);
-      else
-        await pool.query('UPDATE pengguna SET jumlah_gagal_login = ? WHERE id_pengguna = ?', [gagal, u.id_pengguna]);
+        return galat(res, 429, 'Terlalu banyak percobaan. Login ditahan sementara selama 15 menit.');
+      }
+      await pool.query('UPDATE pengguna SET jumlah_gagal_login = ? WHERE id_pengguna = ?', [gagal, u.id_pengguna]);
+      const sisa = BATAS_GAGAL_LOGIN - gagal;
+      if (sisa <= 2)
+        return galat(res, 401, `Email atau password salah. Sisa ${sisa} kali percobaan sebelum akun ditahan sementara.`);
     }
     return galat(res, 401, 'Email atau password salah.');
   }
@@ -185,7 +190,14 @@ app.post('/auth/logout', auth, async (req, res) => {
 // ---------- Kuota ----------
 app.get('/kuota', auth, async (req, res) => {
   const k = await ambilKuota(pool, req.user.id_pengguna);
-  res.json({ sisa_kuota_detik: k.sisa, kuota_total_detik: k.total, paket: k.paket, reset_pada: k.reset_pada });
+  res.json({
+    sisa_kuota_detik: k.sisa,
+    kuota_total_detik: k.total,
+    paket: k.paket,
+    reset_pada: k.reset_pada,
+    batas_baca_layar: k.batas_baca_layar,
+    pemakaian_baca_layar: k.pemakaian_baca_layar,
+  });
 });
 
 // ---------- UC-03 Melihat Informasi Akun ----------
@@ -217,7 +229,9 @@ app.delete('/akun', auth, async (req, res) => {
 
 // ---------- UC-05 Persona dan Suara ----------
 app.get('/personalisasi', auth, async (req, res) => {
-  const [persona] = await pool.query("SELECT id_persona, nama_persona, deskripsi FROM persona WHERE status = 'aktif' ORDER BY id_persona");
+  const [persona] = await pool.query(
+    "SELECT id_persona, nama_persona, deskripsi, gaya_bahasa, nada_respons FROM persona WHERE status = 'aktif' ORDER BY id_persona"
+  );
   const [suara] = await pool.query("SELECT id_suara, nama_suara, deskripsi, kode_suara_tts, jenis FROM suara WHERE status = 'aktif' ORDER BY id_suara");
   const [[p]] = await pool.query('SELECT id_persona_aktif, id_suara_aktif FROM pengaturan_pengguna WHERE id_pengguna = ?', [req.user.id_pengguna]);
   const [kustomisasi] = await pool.query(
@@ -502,7 +516,9 @@ app.post('/sesi/:id/akhiri', auth, async (req, res) => {
 // ---------- UC-08 Riwayat ----------
 app.get('/riwayat', auth, async (req, res) => {
   const [sesi] = await pool.query(
-    `SELECT s.id_sesi, s.waktu_mulai, s.durasi_aktif_detik, p.nama_persona
+    `SELECT s.id_sesi, s.waktu_mulai, s.waktu_selesai, s.durasi_aktif_detik, p.nama_persona,
+            (SELECT t.isi_teks FROM transkrip t WHERE t.id_sesi = s.id_sesi AND t.penutur = 'ai'
+             ORDER BY t.id_transkrip DESC LIMIT 1) AS cuplikan
      FROM sesi_percakapan s JOIN persona p ON p.id_persona = s.id_persona
      WHERE s.id_pengguna = ? AND s.status = 'selesai'
      ORDER BY s.waktu_mulai DESC`,
@@ -518,7 +534,14 @@ app.get('/riwayat/:id', auth, async (req, res) => {
     'SELECT penutur, isi_teks, disela, waktu FROM transkrip WHERE id_sesi = ? ORDER BY id_transkrip',
     [s.id_sesi]
   );
-  res.json({ id_sesi: s.id_sesi, persona: s.nama_persona, waktu_mulai: s.waktu_mulai, transkrip });
+  res.json({
+    id_sesi: s.id_sesi,
+    persona: s.nama_persona,
+    waktu_mulai: s.waktu_mulai,
+    waktu_selesai: s.waktu_selesai,
+    durasi_aktif_detik: s.durasi_aktif_detik,
+    transkrip,
+  });
 });
 
 app.delete('/riwayat/:id', auth, async (req, res) => {
@@ -656,6 +679,7 @@ const BATAS_TRANSAKSI_HARIAN = 20;
 
 const formatTransaksi = (t) => ({
   id_transaksi: t.id_transaksi,
+  id_paket: t.id_paket,
   kode_pesanan: t.kode_pesanan,
   metode: t.metode_pembayaran,
   jumlah: Number(t.jumlah),

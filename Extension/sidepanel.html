@@ -2,183 +2,380 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VocaMate</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="kepala">
-    <span class="logo">VocaMate</span>
-    <span id="label-paket" class="lencana hidden"></span>
-  </header>
+  <!-- ikon (dipakai lewat <use href="#i-...">) -->
+  <svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+    <defs>
+      <symbol id="i-logo" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M5 10v4M9 7v10M13 4v16M17 8v8M21 11v2"/></g></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></g></symbol>
+      <symbol id="i-mic-off" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M15 9.3V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.9 2.3M5 11a7 7 0 0 0 11.4 5.4M19 11a7 7 0 0 1-.6 2.8M12 18v3M4 4l16 16"/></g></symbol>
+      <symbol id="i-smile" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></g></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></symbol>
+      <symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 7l4.5 4L12 5l4.5 6L21 7l-2 12H5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="2.2" fill="none"/></symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></g></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+      <symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2" fill="none"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" fill="none"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></g></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></g></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/></g></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 13h11l1-13M9 7V4h6v3"/></g></symbol>
+      <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 3L8 18.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></g></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></g></symbol>
+      <symbol id="i-qr" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h2v3M21 14v7h-4M14 20v1"/></g></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></g></symbol>
+    </defs>
+  </svg>
 
   <div id="notif" class="notif hidden" role="status"></div>
 
   <!-- ========== UC-01 / UC-02: Masuk dan Daftar ========== -->
-  <section id="view-masuk" class="view">
-    <h1>Masuk</h1>
-    <form id="form-masuk" class="form">
-      <label>Email <input type="email" name="email" autocomplete="email" required></label>
-      <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
-      <button type="submit" class="btn utama">Masuk</button>
+  <section id="view-masuk" class="view-auth">
+    <div class="auth-hero">
+      <span class="logo-ubin besar"><svg><use href="#i-logo"/></svg></span>
+      <h1>Selamat datang kembali</h1>
+      <p>Ngobrol dengan AI lewat suara, tanpa perlu menekan tombol di setiap giliran.</p>
+    </div>
+    <form id="form-masuk" class="form auth-form" novalidate>
+      <label class="bidang">Email
+        <input type="email" name="email" autocomplete="email" placeholder="nama@email.com" required>
+      </label>
+      <label class="bidang">Password
+        <span class="isian-sandi">
+          <input type="password" name="password" autocomplete="current-password" placeholder="Password" required>
+          <button type="button" class="btn-lihat-sandi" aria-label="Tampilkan password"><svg><use href="#i-eye"/></svg></button>
+        </span>
+      </label>
+      <div id="galat-masuk" class="kotak-galat hidden" role="alert">
+        <svg><use href="#i-alert"/></svg><span></span>
+      </div>
+      <button type="submit" class="btn utama besar">Masuk</button>
     </form>
-    <p class="kecil">Belum punya akun? <button class="tautan" data-ke="view-daftar">Daftar</button></p>
+    <p class="auth-kaki">Belum punya akun? <button class="tautan garis" data-ke="view-daftar">Daftar</button></p>
   </section>
 
-  <section id="view-daftar" class="view hidden">
-    <h1>Daftar</h1>
-    <form id="form-daftar" class="form">
-      <label>Nama <input type="text" name="nama" autocomplete="name" maxlength="100" required></label>
-      <label>Email <input type="email" name="email" autocomplete="email" required></label>
-      <label>Password <input type="password" name="password" autocomplete="new-password" required>
-        <span class="petunjuk">Minimal 8 karakter, mengandung huruf dan angka.</span>
+  <section id="view-daftar" class="view-auth hidden">
+    <div class="auth-hero">
+      <span class="logo-ubin besar"><svg><use href="#i-logo"/></svg></span>
+      <h1>Buat akun</h1>
+      <p>Gratis 30 menit ngobrol setiap hari.</p>
+    </div>
+    <form id="form-daftar" class="form auth-form" novalidate>
+      <label class="bidang">Nama
+        <input type="text" name="nama" autocomplete="name" maxlength="100" placeholder="Nama lengkap" required>
       </label>
-      <button type="submit" class="btn utama">Daftar</button>
+      <label class="bidang">Email
+        <input type="email" name="email" autocomplete="email" placeholder="nama@email.com" required>
+      </label>
+      <label class="bidang">Password
+        <span class="isian-sandi">
+          <input type="password" name="password" autocomplete="new-password" placeholder="Buat password" required>
+          <button type="button" class="btn-lihat-sandi" aria-label="Tampilkan password"><svg><use href="#i-eye"/></svg></button>
+        </span>
+      </label>
+      <ul class="syarat-sandi" id="syarat-sandi">
+        <li data-syarat="panjang"><svg><use href="#i-circle"/></svg>Minimal 8 karakter</li>
+        <li data-syarat="campur"><svg><use href="#i-circle"/></svg>Mengandung huruf dan angka</li>
+      </ul>
+      <div id="galat-daftar" class="kotak-galat hidden" role="alert">
+        <svg><use href="#i-alert"/></svg><span></span>
+      </div>
+      <button type="submit" class="btn utama besar">Daftar</button>
     </form>
-    <p class="kecil">Sudah punya akun? <button class="tautan" data-ke="view-masuk">Masuk</button></p>
+    <p class="auth-kaki">Sudah punya akun? <button class="tautan garis" data-ke="view-masuk">Masuk</button></p>
   </section>
 
   <!-- ========== Panel utama (setelah login) ========== -->
   <div id="app" class="hidden">
+    <header class="kepala">
+      <span class="merek"><span class="logo-ubin"><svg><use href="#i-logo"/></svg></span>VocaMate</span>
+      <span class="kepala-kanan">
+        <span id="label-paket" class="lencana hidden"></span>
+        <button id="btn-avatar" class="avatar" title="Akun">-</button>
+      </span>
+    </header>
+
     <nav class="menu">
-      <button class="menu-item aktif" data-tab="tab-bicara">Bicara</button>
-      <button class="menu-item" data-tab="tab-persona">Persona dan Suara</button>
-      <button class="menu-item" data-tab="tab-riwayat">Riwayat</button>
-      <button class="menu-item" data-tab="tab-memori">Memori</button>
-      <button class="menu-item" data-tab="tab-upgrade">Upgrade</button>
-      <button class="menu-item" data-tab="tab-akun">Akun</button>
+      <button class="menu-item aktif" data-tab="tab-bicara"><svg><use href="#i-mic"/></svg>Bicara</button>
+      <button class="menu-item" data-tab="tab-persona"><svg><use href="#i-smile"/></svg>Persona</button>
+      <button class="menu-item" data-tab="tab-riwayat"><svg><use href="#i-clock"/></svg>Riwayat</button>
+      <button class="menu-item" data-tab="tab-memori"><svg><use href="#i-bookmark"/></svg>Memori</button>
+      <button class="menu-item" data-tab="tab-upgrade"><svg><use href="#i-crown"/></svg>Upgrade</button>
     </nav>
 
     <!-- UC-06 / UC-07: Percakapan suara -->
-    <section id="tab-bicara" class="tab">
-      <div class="kuota">
-        <div class="kuota-teks"><span>Sisa kuota</span><b id="kuota-sisa">-</b></div>
-        <div class="bar"><div id="kuota-bar" class="bar-isi"></div></div>
-      </div>
-
-      <div id="status-sesi" class="status" data-status="idle">
-        <span class="titik"></span><span id="status-teks">Siap</span>
-      </div>
-      <p id="persona-aktif" class="kecil tengah"></p>
-
-      <div id="kontrol-idle">
-        <button id="btn-mulai" class="btn utama besar">Mulai Bicara</button>
-      </div>
-
-      <div id="kontrol-sesi" class="hidden">
-        <div class="baris-kontrol">
-          <button id="btn-jeda" class="btn">Jeda</button>
-          <button id="btn-bisu" class="btn">Bisukan</button>
-          <button id="btn-akhiri" class="btn bahaya">Akhiri</button>
+    <section id="tab-bicara" class="tab" data-mode="idle">
+      <!-- keadaan siap -->
+      <div id="kontrol-idle" class="gulir isi-tab">
+        <div class="kartu kuota">
+          <div class="kuota-atas">
+            <span>Sisa kuota hari ini</span>
+            <span><b id="kuota-sisa" class="angka-besar">-</b><span id="kuota-total" class="redup"></span></span>
+          </div>
+          <div class="bar"><div id="kuota-bar" class="bar-isi"></div></div>
+          <div class="kuota-bawah kecil redup">
+            <span id="kuota-reset"></span>
+            <span id="kuota-baca"></span>
+          </div>
         </div>
-        <button id="btn-baca-layar" class="btn penuh">Baca Layar</button>
-        <p class="kecil tengah" id="info-baca-layar"></p>
+
+        <div class="kartu persona-kini">
+          <span id="avatar-persona-kini" class="avatar-persona" data-warna="teman"><svg><use href="#i-smile"/></svg></span>
+          <span class="persona-kini-teks">
+            <span class="kecil redup">Ngobrol dengan</span>
+            <b id="persona-kini-nama">-</b>
+          </span>
+          <button class="tautan" data-tab-ke="tab-persona">Ganti</button>
+        </div>
+
+        <div class="orb-wadah">
+          <button id="btn-orb" class="orb" aria-label="Mulai bicara">
+            <span class="orb-inti"><svg><use href="#i-mic"/></svg></span>
+          </button>
+        </div>
+        <h2 class="tengah judul-siap">Siap ngobrol?</h2>
+        <p class="tengah redup">Tekan sekali, lalu bicara saja. Kamu tidak perlu menekan tombol lagi di setiap giliran.</p>
+        <button id="btn-mulai" class="btn utama besar"><svg><use href="#i-mic"/></svg>Mulai Bicara</button>
+        <p class="kecil redup tengah">Pakai headset agar suara AI tidak tertangkap mikrofon.</p>
       </div>
 
-      <div id="percakapan" class="percakapan" aria-live="polite"></div>
-      <p class="kecil redup">Gunakan headset agar suara AI tidak tertangkap mikrofon.</p>
+      <!-- keadaan sesi berjalan -->
+      <div id="kontrol-sesi" class="sesi hidden">
+        <div class="sesi-atas">
+          <div id="status-sesi" class="status" data-status="idle">
+            <span class="titik"></span><span id="status-teks">Siap</span>
+          </div>
+          <div class="sesi-waktu">
+            <b id="durasi-sesi" class="angka-besar">00:00</b>
+            <span class="kecil redup">Sisa kuota <span id="kuota-sisa-sesi">-</span></span>
+          </div>
+        </div>
+        <div class="sesi-obrolan gulir">
+          <div class="tengah"><span id="persona-aktif" class="chip"></span></div>
+          <div id="percakapan" class="percakapan" aria-live="polite"></div>
+        </div>
+        <div class="sesi-bawah">
+          <div class="baris-kontrol">
+            <button id="btn-jeda" class="btn-kontrol"><svg><use href="#i-pause"/></svg><span>Jeda</span></button>
+            <button id="btn-bisu" class="btn-kontrol"><svg><use href="#i-mic-off"/></svg><span>Bisukan</span></button>
+            <button id="btn-akhiri" class="btn-kontrol bahaya"><svg><use href="#i-stop"/></svg><span>Akhiri</span></button>
+          </div>
+          <button id="btn-baca-layar" class="btn garis penuh"><svg><use href="#i-monitor"/></svg><b>Baca Layar</b><span id="info-baca-layar" class="redup"></span></button>
+          <p class="kecil redup tengah">Atau ucapkan "baca layarku".</p>
+        </div>
+      </div>
     </section>
 
     <!-- UC-05: Persona dan Suara -->
     <section id="tab-persona" class="tab hidden">
-      <h2>Persona</h2>
-      <div id="daftar-persona" class="pilihan"></div>
+      <div class="gulir isi-tab">
+        <h1>Persona</h1>
+        <div id="daftar-persona" class="pilihan"></div>
 
-      <!-- UC-05: kustomisasi kepribadian (Premium) -->
-      <div id="panel-kustomisasi" class="panel hidden">
-        <h2 id="judul-kustomisasi"></h2>
-        <div id="info-kustomisasi" class="kotak-info hidden"></div>
-        <form id="form-kepribadian" class="form">
-          <fieldset id="isian-kustomisasi">
-            <label>Nama panggilan AI
-              <input type="text" name="nama_panggilan" maxlength="50" placeholder="misalnya Nara">
-            </label>
-            <label>Sifat
-              <textarea name="sifat" maxlength="255" placeholder="misalnya ceria, sabar, suka bercanda"></textarea>
-            </label>
-            <label>Gaya bicara
-              <textarea name="gaya_bicara" maxlength="255" placeholder="misalnya santai, pakai bahasa gaul, sering memberi semangat"></textarea>
-              <span class="petunjuk">Kosongkan kolom yang tidak ingin diubah. Berlaku pada sesi berikutnya.</span>
-            </label>
-            <button type="submit" class="btn utama">Simpan Kustomisasi</button>
-          </fieldset>
-        </form>
-        <button id="btn-reset-kustomisasi" class="btn bahaya penuh">Kembalikan ke Bawaan</button>
-        <button id="btn-tutup-kustomisasi" class="btn penuh">Tutup</button>
+        <button id="btn-buka-kustomisasi" class="banner-premium">
+          <svg><use href="#i-crown"/></svg>
+          <span class="banner-teks">
+            <b id="judul-banner-kustomisasi">Kustomisasi kepribadian</b>
+            <span>Nama panggilan, sifat, dan gaya bicara</span>
+          </span>
+          <b id="label-banner-kustomisasi">Premium</b>
+        </button>
+
+        <h2 class="judul-bagian">Suara</h2>
+        <div class="segmen" role="tablist">
+          <button class="segmen-item aktif" data-jenis="standar">Standar</button>
+          <button class="segmen-item" data-jenis="ekspresif"><svg id="ikon-kunci-ekspresif"><use href="#i-lock"/></svg>Ekspresif<span id="jumlah-ekspresif"></span></button>
+        </div>
+        <div id="daftar-suara" class="pilihan"></div>
+        <p id="info-suara" class="kecil redup"></p>
       </div>
-
-      <h2>Suara</h2>
-      <div id="daftar-suara" class="pilihan"></div>
-      <p class="kecil redup">Suara ekspresif dan kustomisasi kepribadian khusus Pengguna Premium.</p>
-      <button id="btn-simpan-persona" class="btn utama penuh">Simpan</button>
+      <div class="kaki-tab">
+        <button id="btn-simpan-persona" class="btn utama besar">Simpan</button>
+      </div>
     </section>
 
     <!-- UC-08: Riwayat -->
     <section id="tab-riwayat" class="tab hidden">
-      <div id="riwayat-daftar"></div>
-      <div id="riwayat-detail" class="hidden">
-        <button id="btn-kembali-riwayat" class="tautan">&larr; Kembali</button>
-        <h2 id="riwayat-judul"></h2>
-        <div id="riwayat-transkrip" class="percakapan"></div>
-        <button id="btn-hapus-riwayat" class="btn bahaya penuh">Hapus Sesi Ini</button>
+      <div class="gulir isi-tab">
+        <h1>Riwayat</h1>
+        <p id="riwayat-jumlah" class="subjudul"></p>
+        <div id="riwayat-daftar"></div>
       </div>
     </section>
 
     <!-- UC-08: Memori (khusus Premium) -->
     <section id="tab-memori" class="tab hidden">
-      <h2>Memori Jangka Panjang</h2>
-      <p class="kecil redup">Saat aktif, AI mencatat hal penting dari percakapanmu (misalnya preferensi dan informasi yang
-        kamu sebutkan) setelah sesi berakhir, lalu memakainya sebagai konteks di sesi berikutnya.</p>
-      <label class="sakelar"><input type="checkbox" id="sakelar-memori"> <span>Aktifkan memori</span></label>
-      <div id="info-memori" class="kotak-info hidden"></div>
-      <div id="daftar-memori"></div>
-      <button id="btn-hapus-semua-memori" class="btn bahaya penuh hidden">Hapus Semua Memori</button>
+      <div class="gulir isi-tab">
+        <h1>Memori jangka panjang</h1>
+        <p class="subjudul">AI mencatat hal penting dari percakapanmu setelah sesi berakhir, lalu memakainya sebagai konteks di sesi berikutnya.</p>
+        <label class="kartu sakelar">
+          <span>
+            <b>Aktifkan memori</b>
+            <span id="jumlah-memori" class="kecil redup"></span>
+          </span>
+          <input type="checkbox" id="sakelar-memori" role="switch">
+          <span class="sakelar-trek" aria-hidden="true"></span>
+        </label>
+        <div id="info-memori" class="kotak-info hidden"></div>
+        <div id="daftar-memori"></div>
+        <button id="btn-hapus-semua-memori" class="btn garis-bahaya penuh hidden">Hapus semua memori</button>
+      </div>
     </section>
 
     <!-- UC-09: Upgrade -->
     <section id="tab-upgrade" class="tab hidden">
-      <div id="status-langganan" class="kotak-info"></div>
-      <h2>Paket</h2>
-      <div id="daftar-paket" class="pilihan"></div>
-
-      <div id="form-bayar" class="hidden">
-        <h2>Metode Pembayaran</h2>
-        <div class="pilihan">
-          <label class="opsi"><input type="radio" name="metode" value="qris" checked>
-            <span class="isi"><b>QRIS</b>Pindai dari aplikasi bank atau e-wallet apa pun</span></label>
-          <label class="opsi"><input type="radio" name="metode" value="ewallet">
-            <span class="isi"><b>E-wallet</b>Lanjutkan pembayaran di aplikasi e-wallet</span></label>
-          <label class="opsi"><input type="radio" name="metode" value="va">
-            <span class="isi"><b>Virtual Account</b>Transfer lewat ATM, m-banking, atau internet banking</span></label>
+      <div class="gulir isi-tab">
+        <div id="status-langganan" class="kotak-info abu"></div>
+        <div id="pembayaran-menunggu" class="kotak-info hidden">
+          <span>Ada pembayaran yang belum selesai.</span>
+          <button id="btn-lanjut-bayar" class="tautan">Lanjutkan</button>
         </div>
-        <button id="btn-bayar" class="btn utama penuh">Bayar</button>
-      </div>
+        <div id="daftar-paket" class="pilihan"></div>
 
-      <div id="instruksi-bayar" class="hidden">
-        <h2>Menunggu Pembayaran</h2>
-        <dl id="info-transaksi" class="info"></dl>
-        <button id="btn-buka-bayar" class="btn utama penuh">Buka Halaman Pembayaran</button>
-        <button id="btn-batal-bayar" class="btn bahaya penuh">Batalkan</button>
+        <div id="form-bayar" class="hidden">
+          <h2 class="judul-bagian">Metode pembayaran</h2>
+          <div class="pilihan">
+            <label class="opsi radio"><input type="radio" name="metode" value="qris" checked>
+              <span class="isi"><b>QRIS</b><span>Pindai dari aplikasi bank atau e-wallet apa pun</span></span></label>
+            <label class="opsi radio"><input type="radio" name="metode" value="ewallet">
+              <span class="isi"><b>E-wallet</b><span>Lanjutkan di aplikasi GoPay</span></span></label>
+            <label class="opsi radio"><input type="radio" name="metode" value="va">
+              <span class="isi"><b>Virtual Account</b><span>Transfer lewat ATM, m-banking, atau internet banking</span></span></label>
+          </div>
+          <button id="btn-bayar" class="btn utama besar penuh">Upgrade ke Premium</button>
+        </div>
+        <p class="kecil redup tengah">Prototype ini memakai pembayaran sandbox/simulasi; tidak ada uang sungguhan yang dipindahkan.</p>
+      </div>
+    </section>
+
+    <!-- ========== subhalaman (menutupi header dan menu) ========== -->
+
+    <!-- UC-08: detail riwayat -->
+    <section id="sub-riwayat" class="sub hidden">
+      <header class="sub-kepala">
+        <button class="btn-kembali" data-tutup-sub aria-label="Kembali"><svg><use href="#i-back"/></svg></button>
+        <span id="riwayat-avatar" class="avatar-persona kecil"></span>
+        <span class="sub-judul">
+          <b id="riwayat-judul"></b>
+          <span id="riwayat-meta" class="kecil redup"></span>
+        </span>
+      </header>
+      <div class="gulir isi-tab">
+        <div id="riwayat-transkrip" class="percakapan"></div>
+      </div>
+      <div class="kaki-tab">
+        <button id="btn-hapus-riwayat" class="btn garis-bahaya besar penuh"><svg><use href="#i-trash"/></svg>Hapus sesi ini</button>
+      </div>
+    </section>
+
+    <!-- UC-05: kustomisasi kepribadian (Premium) -->
+    <section id="sub-kustomisasi" class="sub hidden">
+      <header class="sub-kepala">
+        <button class="btn-kembali" data-tutup-sub aria-label="Kembali"><svg><use href="#i-back"/></svg></button>
+        <span class="sub-judul">
+          <b>Kustomisasi kepribadian</b>
+          <span id="judul-kustomisasi" class="kecil redup"></span>
+        </span>
+        <span class="lencana premium"><svg><use href="#i-crown"/></svg>Premium</span>
+      </header>
+      <div class="gulir isi-tab">
+        <div class="kartu pratinjau">
+          <span id="pratinjau-avatar" class="avatar-persona besar"></span>
+          <span>
+            <span class="kecil redup">Pratinjau</span>
+            <span id="pratinjau-teks" class="pratinjau-teks"></span>
+          </span>
+        </div>
+        <div id="info-kustomisasi" class="kotak-info hidden"></div>
+        <form id="form-kepribadian" class="form">
+          <fieldset id="isian-kustomisasi">
+            <label class="bidang">Nama panggilan AI
+              <input type="text" name="nama_panggilan" maxlength="50" placeholder="misalnya Nara">
+            </label>
+            <label class="bidang">Sifat
+              <textarea name="sifat" maxlength="255" placeholder="misalnya ceria, sabar, suka bercanda"></textarea>
+              <span class="penghitung" data-untuk="sifat">0 / 255</span>
+            </label>
+            <label class="bidang">Gaya bicara
+              <textarea name="gaya_bicara" maxlength="255" placeholder="misalnya santai, pakai bahasa gaul, sering memberi semangat"></textarea>
+              <span class="penghitung" data-untuk="gaya_bicara">0 / 255</span>
+            </label>
+            <div class="kotak-info ikon"><svg><use href="#i-info"/></svg><span>Kosongkan kolom yang tidak ingin diubah. Isian disaring agar tetap aman, dan berlaku mulai sesi berikutnya.</span></div>
+            <button type="submit" class="btn utama besar">Simpan kustomisasi</button>
+          </fieldset>
+        </form>
+        <button id="btn-reset-kustomisasi" class="btn garis-bahaya penuh">Kembalikan ke bawaan</button>
+      </div>
+    </section>
+
+    <!-- UC-09: menunggu pembayaran -->
+    <section id="sub-bayar" class="sub hidden">
+      <header class="sub-kepala">
+        <button class="btn-kembali" data-tutup-sub aria-label="Kembali"><svg><use href="#i-back"/></svg></button>
+        <span class="sub-judul"><b>Menunggu pembayaran</b></span>
+      </header>
+      <div class="gulir isi-tab">
+        <div class="kartu tengah bayar-utama">
+          <span class="redup">Selesaikan dalam</span>
+          <b id="hitung-mundur" class="hitung-mundur">--:--</b>
+          <div id="area-bayar" class="area-bayar"></div>
+          <p id="petunjuk-bayar" class="redup kecil"></p>
+        </div>
+        <dl id="info-transaksi" class="kartu tabel-info"></dl>
+        <div id="konfirmasi-order" class="hidden form">
+          <label class="bidang">Order ID
+            <input id="input-order-id" type="text" placeholder="Tempel Order ID dari halaman Midtrans" autocomplete="off">
+            <span class="petunjuk">Setelah membayar, salin Order ID (di bawah jumlah, tanpa tanda #) dari halaman Midtrans lalu tempel di sini.</span>
+          </label>
+          <button id="btn-konfirmasi-order" class="btn utama penuh">Konfirmasi Pembayaran</button>
+        </div>
+        <button id="btn-buka-bayar" class="btn utama besar penuh"><svg><use href="#i-external"/></svg><span>Buka Halaman Pembayaran</span></button>
+        <button id="btn-batal-bayar" class="btn garis-bahaya penuh">Batalkan pembayaran</button>
         <p id="status-bayar" class="kecil tengah redup">Menunggu konfirmasi pembayaran...</p>
       </div>
-      <p class="kecil redup">Prototype ini memakai Payment Gateway simulasi; tidak ada uang sungguhan yang dipindahkan.</p>
     </section>
 
     <!-- UC-02 / UC-03 / UC-04: Akun -->
-    <section id="tab-akun" class="tab hidden">
-      <h2>Akun</h2>
-      <dl id="info-akun" class="info"></dl>
-      <button id="btn-keluar" class="btn penuh">Keluar</button>
+    <section id="sub-akun" class="sub hidden">
+      <header class="sub-kepala">
+        <button class="btn-kembali" data-tutup-sub aria-label="Kembali"><svg><use href="#i-back"/></svg></button>
+        <span class="sub-judul"><b>Akun</b></span>
+      </header>
+      <div class="gulir isi-tab">
+        <div class="kartu profil">
+          <span id="akun-avatar" class="avatar besar">-</span>
+          <span>
+            <b id="akun-nama" class="profil-nama"></b>
+            <span id="akun-email" class="redup"></span>
+          </span>
+        </div>
+        <dl id="info-akun" class="kartu tabel-info"></dl>
+        <button id="btn-keluar" class="btn garis penuh"><svg><use href="#i-logout"/></svg>Keluar</button>
 
-      <details class="zona-bahaya">
-        <summary>Hapus Akun</summary>
-        <p class="kecil">Akun, riwayat percakapan, dan seluruh data pribadimu akan dihapus permanen.</p>
-        <form id="form-hapus-akun" class="form">
-          <label>Masukkan password untuk konfirmasi
-            <input type="password" name="password" autocomplete="current-password" required>
-          </label>
-          <button type="submit" class="btn bahaya">Hapus Akun Permanen</button>
-        </form>
-      </details>
+        <div class="kartu zona-bahaya">
+          <h2>Hapus akun</h2>
+          <p>Akun, riwayat percakapan, memori, dan seluruh data pribadimu akan dihapus permanen.</p>
+          <form id="form-hapus-akun" class="form">
+            <label class="bidang">Masukkan password untuk konfirmasi
+              <input type="password" name="password" autocomplete="current-password" placeholder="Password" required>
+            </label>
+            <button type="submit" class="btn bahaya penuh">Hapus akun permanen</button>
+          </form>
+        </div>
+      </div>
     </section>
   </div>
 

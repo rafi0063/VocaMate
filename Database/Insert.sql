@@ -13,8 +13,6 @@ VALUES
 INSERT INTO suara (nama_suara, deskripsi, kode_suara_tts, jenis) VALUES
 ('Suara Perempuan', 'Suara perempuan Google Bahasa Indonesia (butuh internet)', 'Google Bahasa Indonesia', 'standar'),
 ('Suara Laki-laki', 'Suara laki-laki Microsoft Andika', 'Microsoft Andika', 'standar'),
-('Gadis (Natural)', 'Suara perempuan natural Microsoft Gadis (hanya di Microsoft Edge)', 'Microsoft Gadis Online', 'standar'),
-('Ardi (Natural)', 'Suara laki-laki natural Microsoft Ardi (hanya di Microsoft Edge)', 'Microsoft Ardi Online', 'standar'),
 ('Leda',      'Perempuan, muda dan ceria. Cocok untuk Teman',               'gemini:Leda',      'ekspresif'),
 ('Zephyr',    'Perempuan, cerah dan hidup. Cocok untuk Teman',              'gemini:Zephyr',    'ekspresif'),
 ('Puck',      'Laki-laki, ceria dan bersemangat. Cocok untuk Teman',        'gemini:Puck',      'ekspresif'),

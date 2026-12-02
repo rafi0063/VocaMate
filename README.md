@@ -12,7 +12,7 @@ Repo ini masih prototype untuk UTS, dibuat berdasarkan SRS dan SDD v1.4 yang ada
 
 | Folder | Isi |
 |---|---|
-| `Database/` | `Create_table.sql` (skema), `Insert.sql` (data awal: paket Free dan Premium, persona, suara), `Migrasi_Premium_Memori.sql` (pembaruan untuk basis data lama), `Migrasi_Kuota.sql` (kuota Free 30 menit, Premium 3 jam per hari), dan `Migrasi_Suara_Gemini.sql` (suara ekspresif Gemini TTS) |
+| `Database/` | `Create_table.sql` (skema), `Insert.sql` (data awal: paket Free dan Premium, persona, suara), `Migrasi_Premium_Memori.sql` (pembaruan untuk basis data lama), `Migrasi_Kuota.sql` (kuota Free 30 menit, Premium 3 jam per hari), `Migrasi_Suara_Gemini.sql` (suara ekspresif Gemini TTS), dan `Migrasi_Suara_Standar.sql` (suara standar jadi dua: perempuan dan laki-laki) |
 | `Server/` | API REST Node.js + Express + MySQL; layanan AI memakai Google Gemini (`src/ai.js`), pembayaran lewat Midtrans atau gateway simulasi (`src/gateway.js`) |
 | `Extension/` | Ekstensi Chrome Manifest V3 (side panel) |
 
@@ -27,7 +27,7 @@ Repo ini masih prototype untuk UTS, dibuat berdasarkan SRS dan SDD v1.4 yang ada
 
 1. **Database.** Jalankan `Database/Create_table.sql` lalu `Database/Insert.sql` di MySQL (misalnya lewat DBeaver).
    Perhatian: `Create_table.sql` menghapus database `vocamate` lama beserta seluruh isinya.
-   Sudah punya database dari versi sebelumnya dan tidak ingin kehilangan data? Cukup jalankan `Database/Migrasi_Premium_Memori.sql` sekali, lalu `Database/Migrasi_Kuota.sql` dan `Database/Migrasi_Suara_Gemini.sql`.
+   Sudah punya database dari versi sebelumnya dan tidak ingin kehilangan data? Cukup jalankan `Database/Migrasi_Premium_Memori.sql` sekali, lalu `Database/Migrasi_Kuota.sql`, `Database/Migrasi_Suara_Gemini.sql`, dan `Database/Migrasi_Suara_Standar.sql`.
 2. **Konfigurasi server.** Salin `Server/.env.example` menjadi `Server/.env`, lalu isi `DB_PASSWORD` dan `GEMINI_API_KEY`.
 3. **Dependensi server.** Di terminal:
    ```

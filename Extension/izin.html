@@ -2,14 +2,25 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Izin Mikrofon - VocaMate</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="halaman-izin">
-  <main class="kartu">
-    <h1>Izin Mikrofon</h1>
-    <p id="pesan-izin">VocaMate membutuhkan izin mikrofon untuk percakapan suara. Klik <b>Izinkan</b> pada jendela yang muncul.</p>
-    <button id="btn-izin" class="btn utama">Minta izin lagi</button>
+  <main class="kartu-izin">
+    <div class="ikon-bulat">
+      <svg viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></g></svg>
+    </div>
+    <h1>Izinkan mikrofon</h1>
+    <p id="pesan-izin">VocaMate butuh mikrofon untuk percakapan suara. Klik <b>Izinkan</b> pada jendela yang muncul di bagian atas browser.</p>
+    <ol id="langkah-izin">
+      <li>Jendela tidak muncul? Klik ikon gembok di bilah alamat.</li>
+      <li>Ubah izin Mikrofon menjadi Izinkan, lalu muat ulang halaman ini.</li>
+    </ol>
+    <button id="btn-izin" class="btn utama besar">Minta izin lagi</button>
   </main>
   <script src="izin.js"></script>
 </body>
