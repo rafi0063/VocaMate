@@ -893,6 +893,9 @@ app.post('/webhook/pembayaran', async (req, res) => {
 
 app.use('/simulasi', gateway.router);
 
+// Kebijakan privasi publik (URL ini diisi di Chrome Web Store)
+app.get(['/privacy', '/privasi'], require('./privasi'));
+
 // ---------- penjadwal: kedaluwarsa transaksi dan berakhirnya Premium ----------
 async function penjadwal() {
   const sekarang = new Date();

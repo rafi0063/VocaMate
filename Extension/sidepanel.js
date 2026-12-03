@@ -1,4 +1,4 @@
-const API = 'http://localhost:3000';
+const API = 'https://voca-mate-sigma.vercel.app';
 const AMBANG_PERINGATAN = 300; // detik; peringatan kuota hampir habis (FR-13)
 const JEDA_ULANG = [1000, 2000, 4000]; // sambung ulang bertahap (SDD 3.2.2)
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
