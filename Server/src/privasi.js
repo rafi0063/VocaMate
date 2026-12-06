@@ -1,7 +1,7 @@
 // Halaman Kebijakan Privasi VocaMate (dibutuhkan Chrome Web Store). Dilayani di GET /privacy.
 // Isi harus selaras dengan data yang benar-benar dikumpulkan ekstensi dan server.
-const DIPERBARUI = '3 Desember 2026';
-const DIPERBARUI_EN = 'December 3, 2026';
+const DIPERBARUI = '6 Desember 2026';
+const DIPERBARUI_EN = 'December 6, 2026';
 
 const kontak = process.env.KONTAK_EMAIL
   ? `<a href="mailto:${process.env.KONTAK_EMAIL}">${process.env.KONTAK_EMAIL}</a>`
@@ -48,17 +48,17 @@ const html = `<!doctype html>
 <ul>
   <li><strong>Data akun:</strong> nama, alamat email, dan kata sandi. Kata sandi disimpan dalam bentuk hash (bcrypt), tidak pernah dalam bentuk asli.</li>
   <li><strong>Isi percakapan:</strong> teks ucapan Anda (hasil pengenalan suara) dan jawaban AI, disimpan sebagai riwayat percakapan beserta waktu dan durasinya.</li>
-  <li><strong>Tangkapan layar:</strong> hanya ketika Anda sendiri meminta fitur "Baca Layar", ekstensi mengambil satu gambar dari tab yang sedang aktif. Gambar itu dikirim untuk diproses AI dan <strong>tidak disimpan</strong> di server kami.</li>
+  <li><strong>Tangkapan layar:</strong> hanya ketika Anda sendiri meminta fitur "Baca Layar", ekstensi mengambil satu gambar dari tab yang sedang aktif. Jika Anda menyalakan sakelar "Pantau Layar" (Premium), satu gambar tab aktif diambil setiap kali Anda berbicara, sampai sakelar dimatikan atau sesi berakhir. Gambar itu dikirim untuk diproses AI dan <strong>tidak disimpan</strong> di server kami.</li>
   <li><strong>Pengaturan dan memori:</strong> persona, suara pilihan, kustomisasi kepribadian AI, serta catatan memori bila Anda mengaktifkan fitur memori.</li>
   <li><strong>Data langganan:</strong> paket, kuota pemakaian, dan riwayat transaksi (kode pesanan, metode, jumlah, status). Kami <strong>tidak</strong> menyimpan nomor kartu atau rekening; pembayaran diproses oleh penyedia pembayaran (Midtrans).</li>
   <li><strong>Penyimpanan lokal:</strong> token login dan preferensi disimpan di <code>chrome.storage.local</code> pada perangkat Anda.</li>
 </ul>
-<p>VocaMate <strong>tidak</strong> merekam rekaman audio ke server, tidak melacak riwayat penjelajahan, dan tidak membaca isi halaman web selain lewat fitur "Baca Layar" yang Anda aktifkan sendiri.</p>
+<p>VocaMate <strong>tidak</strong> merekam rekaman audio ke server, tidak melacak riwayat penjelajahan, dan tidak membaca isi halaman web selain lewat fitur "Baca Layar" atau "Pantau Layar" yang Anda aktifkan sendiri.</p>
 
 <h2>2. Izin ekstensi dan alasannya</h2>
 <ul>
   <li><strong>Mikrofon:</strong> untuk mendengar ucapan Anda. Pengenalan suara dilakukan oleh layanan pengenalan suara bawaan Chrome; yang dikirim ke server kami hanya teksnya.</li>
-  <li><strong>Akses ke situs (&lt;all_urls&gt;) dan tab aktif:</strong> hanya untuk mengambil tangkapan layar tab aktif saat Anda memakai "Baca Layar".</li>
+  <li><strong>Akses ke situs (&lt;all_urls&gt;) dan tab aktif:</strong> hanya untuk mengambil tangkapan layar tab aktif saat Anda memakai "Baca Layar" atau "Pantau Layar".</li>
   <li><strong>sidePanel dan storage:</strong> untuk menampilkan panel samping dan menyimpan sesi login di perangkat.</li>
 </ul>
 
@@ -108,17 +108,17 @@ const html = `<!doctype html>
 <ul>
   <li><strong>Account data:</strong> name, email address, and password. Passwords are stored only as a bcrypt hash.</li>
   <li><strong>Conversation content:</strong> the text of what you say (speech recognition output) and the AI's replies, stored as conversation history with timestamps and duration.</li>
-  <li><strong>Screenshots:</strong> only when you use "Read Screen" (Baca Layar), the extension captures one image of the active tab. It is sent to the AI for processing and is <strong>not stored</strong> on our servers.</li>
+  <li><strong>Screenshots:</strong> only when you use "Read Screen" (Baca Layar), the extension captures one image of the active tab. If you turn on the "Screen Watch" (Pantau Layar) switch (Premium), one image of the active tab is captured each time you speak, until you turn it off or the session ends. Images are sent to the AI for processing and are <strong>not stored</strong> on our servers.</li>
   <li><strong>Settings and memory:</strong> chosen persona, voice, AI personality customization, and memory notes if you turn memory on.</li>
   <li><strong>Subscription data:</strong> plan, usage quota, and transaction records (order code, method, amount, status). We do <strong>not</strong> store card or bank account numbers; payments are handled by Midtrans.</li>
   <li><strong>Local storage:</strong> your login token and preferences are kept in <code>chrome.storage.local</code> on your device.</li>
 </ul>
-<p>VocaMate does <strong>not</strong> upload audio recordings, track browsing history, or read web page content except through "Read Screen" when you trigger it.</p>
+<p>VocaMate does <strong>not</strong> upload audio recordings, track browsing history, or read web page content except through "Read Screen" or "Screen Watch" when you turn them on.</p>
 
 <h2>2. Permissions and why we need them</h2>
 <ul>
   <li><strong>Microphone:</strong> to hear you. Speech recognition is performed by Chrome's built-in speech service; only the resulting text is sent to our server.</li>
-  <li><strong>Site access (&lt;all_urls&gt;) and active tab:</strong> only to capture a screenshot of the active tab when you use "Read Screen".</li>
+  <li><strong>Site access (&lt;all_urls&gt;) and active tab:</strong> only to capture a screenshot of the active tab when you use "Read Screen" or "Screen Watch".</li>
   <li><strong>sidePanel and storage:</strong> to show the side panel and keep you signed in on your device.</li>
 </ul>
 
@@ -160,3 +160,4 @@ const html = `<!doctype html>
 </html>`;
 
 module.exports = (req, res) => res.type('html').send(html);
+module.exports.html = html; // juga disalin ke Extension/privasi.html

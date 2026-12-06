@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VocaMate",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Asisten percakapan suara AI yang hands-free dan tetap berjalan saat kamu berpindah tab.",
   "permissions": ["sidePanel", "storage"],
   "host_permissions": ["https://voca-mate-sigma.vercel.app/*", "<all_urls>"],

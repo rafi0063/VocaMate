@@ -126,6 +126,8 @@ p { margin: 8px 0; }
   font-weight: 700;
 }
 .tautan.garis { text-decoration: underline; text-underline-offset: 3px; }
+.tautan.kecil { font-size: 13px; color: var(--redup); margin-top: 8px; }
+.catatan-privasi { font-size: 13px; color: var(--redup); margin: 0; }
 .tautan.bahaya { color: var(--bahaya-teks); }
 
 /* ================= notifikasi (toast) ================= */
@@ -511,6 +513,16 @@ fieldset:disabled { opacity: 0.55; }
 .sakelar:has(input:checked) .sakelar-trek::after { transform: translateX(22px); }
 .sakelar:has(input:focus-visible) .sakelar-trek { outline: 2px solid var(--utama); outline-offset: 2px; }
 .sakelar:has(input:disabled) { opacity: 0.6; cursor: not-allowed; }
+/* Pantau Layar di bagian bawah sesi: tanpa kartu, lebih rapat */
+.sakelar.ringkas { padding: 10px 2px 0; margin: 0; }
+.sakelar.ringkas > span:first-child b { font-size: 15px; }
+.tanda-pantau {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  margin: 10px 0; padding: 6px 10px; border-radius: 999px;
+  background: var(--bahaya-muda); color: var(--bahaya-teks); border: 1px solid var(--bahaya-garis);
+  font-size: 13px; font-weight: 600;
+}
+.tanda-pantau svg { width: 16px; height: 16px; }
 
 .daftar-kartu { overflow: hidden; }
 .item-memori { display: flex; align-items: center; gap: 6px; padding: 14px 10px 14px 16px; }

@@ -64,7 +64,8 @@
       </div>
       <button type="submit" class="btn utama besar">Masuk</button>
     </form>
-    <p class="auth-kaki">Belum punya akun? <button class="tautan garis" data-ke="view-daftar">Daftar</button></p>
+    <p class="auth-kaki">Belum punya akun? <button class="tautan garis" data-ke="view-daftar">Daftar</button>
+      <br><button class="tautan garis kecil" data-privasi>Kebijakan Privasi</button></p>
   </section>
 
   <section id="view-daftar" class="view-auth hidden">
@@ -93,6 +94,7 @@
       <div id="galat-daftar" class="kotak-galat hidden" role="alert">
         <svg><use href="#i-alert"/></svg><span></span>
       </div>
+      <p class="catatan-privasi">Dengan mendaftar, kamu menyetujui <button type="button" class="tautan garis" data-privasi>Kebijakan Privasi</button> VocaMate.</p>
       <button type="submit" class="btn utama besar">Daftar</button>
     </form>
     <p class="auth-kaki">Sudah punya akun? <button class="tautan garis" data-ke="view-masuk">Masuk</button></p>
@@ -173,8 +175,17 @@
             <button id="btn-bisu" class="btn-kontrol"><svg><use href="#i-mic-off"/></svg><span>Bisukan</span></button>
             <button id="btn-akhiri" class="btn-kontrol bahaya"><svg><use href="#i-stop"/></svg><span>Akhiri</span></button>
           </div>
+          <div id="tanda-pantau" class="tanda-pantau hidden" role="status"><svg><use href="#i-eye"/></svg>Layar sedang dipantau</div>
           <button id="btn-baca-layar" class="btn garis penuh"><svg><use href="#i-monitor"/></svg><b>Baca Layar</b><span id="info-baca-layar" class="redup"></span></button>
           <p class="kecil redup tengah">Atau ucapkan "baca layarku".</p>
+          <label id="baris-pantau" class="sakelar ringkas">
+            <span>
+              <b>Pantau Layar</b>
+              <span id="info-pantau" class="kecil redup"></span>
+            </span>
+            <input type="checkbox" id="sakelar-pantau" role="switch">
+            <span class="sakelar-trek" aria-hidden="true"></span>
+          </label>
         </div>
       </div>
     </section>
@@ -363,6 +374,7 @@
           </span>
         </div>
         <dl id="info-akun" class="kartu tabel-info"></dl>
+        <button class="btn garis penuh" data-privasi>Kebijakan Privasi</button>
         <button id="btn-keluar" class="btn garis penuh"><svg><use href="#i-logout"/></svg>Keluar</button>
 
         <div class="kartu zona-bahaya">

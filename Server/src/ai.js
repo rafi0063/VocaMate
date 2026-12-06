@@ -48,7 +48,12 @@ async function balas({ instruksi, riwayat, teks, gambar, memori = [], kustomisas
     parts: [{ text: t.isi_teks }],
   }));
   const parts = [];
-  if (gambar) parts.push({ inlineData: { mimeType: 'image/jpeg', data: gambar } });
+  if (gambar) {
+    parts.push({ inlineData: { mimeType: 'image/jpeg', data: gambar } });
+    // Dengan Pantau Layar, gambar ikut di setiap ucapan; AI tidak perlu mengomentarinya bila tidak relevan.
+    parts.push({ text: '[Gambar di atas adalah tangkapan layar tab yang sedang dibuka pengguna saat ia berbicara.' +
+      ' Gunakan bila relevan dengan ucapannya; jangan mendeskripsikan layar bila tidak diminta.]' });
+  }
   parts.push({ text: teks });
   contents.push({ role: 'user', parts });
 

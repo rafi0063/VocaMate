@@ -344,6 +344,8 @@ const sesi = {
   kodeSuaraCadangan: null, // suara peramban bila suara ekspresif (server) gagal
   peringatanSuara: false,  // peringatan suara cadangan sudah ditampilkan di sesi ini
   baca: { batas: null, pakai: 0 },
+  pantau: false,            // Pantau Layar: tangkapan layar ikut terkirim di setiap ucapan (Premium)
+  peringatanPantau: false,  // pemberitahuan "halaman tidak bisa dipantau" sudah tampil di sesi ini
   antrian: Promise.resolve(),
   timer: null,
 };
@@ -444,6 +446,8 @@ async function mulaiSesi() {
       kodeSuaraCadangan: r.kode_suara_cadangan || null,
       peringatanSuara: false,
       baca: { batas: r.batas_baca_layar, pakai: r.pemakaian_baca_layar },
+      pantau: false,
+      peringatanPantau: false,
       antrian: Promise.resolve(),
       persona: r.persona,
     });
@@ -456,6 +460,7 @@ async function mulaiSesi() {
     setModeBicara(true);
     $('durasi-sesi').textContent = fmtDurasi(0);
     renderBacaLayar();
+    renderPantau();
     renderKuota();
     setStatus('mendengarkan');
     sesi.timer = setInterval(detik, 1000);
@@ -614,9 +619,10 @@ function antre(teks, gambar) {
 const PERINTAH_BACA_LAYAR = /\b(baca(in|kan)?|lihat(in)?|liat(in)?|cek|jelasin|jelaskan)\b.*\blayar/i;
 
 // Mengembalikan true bila AI berhasil menjawab.
-async function kirimUcapan(teks, gambar) {
+// tanpaLayar: kirim teks saja walau Pantau Layar aktif (dipakai bila tab tidak bisa ditangkap).
+async function kirimUcapan(teks, gambar, tanpaLayar = false) {
   if (!sesi.id) return false;
-  if (!gambar && PERINTAH_BACA_LAYAR.test(teks)) return bacaLayar(teks);
+  if (!gambar && !tanpaLayar && (sesi.pantau || PERINTAH_BACA_LAYAR.test(teks))) return bacaLayar(teks);
 
   tambahGelembung($('percakapan'), 'pengguna', teks);
   setStatus('berpikir');
@@ -967,6 +973,8 @@ function tutupSesiLokal() {
   setModeBicara(false);
   $('persona-aktif').textContent = '';
   setStatus('idle');
+  sesi.pantau = false; // Pantau Layar selalu mati saat sesi berakhir
+  renderPantau();
 }
 
 async function akhiriSesi(alasan) {
@@ -1059,6 +1067,14 @@ async function bacaLayar(teks) {
     const dataUrl = await chrome.tabs.captureVisibleTab(jendela.id, { format: 'jpeg', quality: 80 });
     gambar = await perkecil(dataUrl);
   } catch {
+    // Pantau Layar: ucapan tetap dikirim sebagai teks; pemberitahuannya cukup sekali per sesi
+    if (sesi.pantau && teks) {
+      if (!sesi.peringatanPantau) {
+        sesi.peringatanPantau = true;
+        notif('Halaman ini tidak bisa dipantau (misalnya chrome://). Ucapanmu dikirim tanpa layar.', 'peringatan', 6000);
+      }
+      return kirimUcapan(teks, null, true);
+    }
     notif('Layar tidak dapat dibaca. Halaman internal peramban (misalnya chrome://) tidak bisa ditangkap.', 'galat');
     return false;
   }
@@ -1071,6 +1087,29 @@ async function bacaLayar(teks) {
   }
   return berhasil;
 }
+
+// ----- Pantau Layar (v1.1): selama aktif, setiap ucapan membawa tangkapan layar tab aktif -----
+// Khusus Premium (baca layar tanpa batas); pengguna Free melihat sakelar terkunci.
+function renderPantau() {
+  const boleh = sesi.baca.batas === null;
+  if (!boleh) sesi.pantau = false;
+  $('sakelar-pantau').checked = sesi.pantau;
+  $('sakelar-pantau').disabled = !boleh;
+  $('info-pantau').textContent = !boleh
+    ? 'Khusus Premium'
+    : sesi.pantau ? 'Aktif: layar ikut terkirim setiap kamu bicara' : 'Layar ikut terkirim setiap kamu bicara';
+  $('tanda-pantau').classList.toggle('hidden', !sesi.pantau);
+}
+
+$('sakelar-pantau').addEventListener('change', (e) => {
+  sesi.pantau = e.target.checked && sesi.baca.batas === null;
+  renderPantau();
+  if (sesi.pantau) notif('Pantau Layar aktif. Tab yang sedang kamu buka ikut dikirim ke AI setiap kamu bicara.', 'sukses', 6000);
+});
+
+$('baris-pantau').addEventListener('click', () => {
+  if ($('sakelar-pantau').disabled) notif('Pantau Layar khusus Pengguna Premium. Buka tab Upgrade untuk berlangganan.', 'peringatan');
+});
 
 // ================= UC-05 Memilih Persona dan Suara =================
 
@@ -1737,3 +1776,10 @@ $('form-hapus-akun').addEventListener('submit', async (e) => {
   await sinkronTertunda();
   masukApp();
 })();
+
+// Kebijakan Privasi: dibuka di tab baru dari halaman privasi.html yang dibundel di ekstensi
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-privasi]')) return;
+  e.preventDefault();
+  chrome.tabs.create({ url: chrome.runtime.getURL('privasi.html') });
+});
