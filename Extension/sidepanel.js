@@ -315,7 +315,7 @@ async function muatKuota() {
     tampilPaket(k.paket);
     $('kuota-reset').textContent = k.reset_pada ? `Reset ${fmtReset(k.reset_pada).replace(/^\w/, (c) => c.toLowerCase())}` : '';
     const sisa = sisaBaca(k.batas_baca_layar, k.pemakaian_baca_layar);
-    $('kuota-baca').textContent = sisa === null ? 'Baca layar tanpa batas' : `Baca layar: ${sisa} dari ${k.batas_baca_layar} tersisa`;
+    $('kuota-baca').textContent = sisa === null ? 'Pantau layar tanpa batas' : `Pantau layar: ${sisa} dari ${k.batas_baca_layar} tersisa`;
 
     const persona = p.persona.find((x) => x.id_persona === p.id_persona_aktif);
     const kk = p.premium && p.kustomisasi.find((x) => x.id_persona_dasar === p.id_persona_aktif && x.status === 'aktif');
@@ -459,7 +459,6 @@ async function mulaiSesi() {
     renderTombolKontrol();
     setModeBicara(true);
     $('durasi-sesi').textContent = fmtDurasi(0);
-    renderBacaLayar();
     renderPantau();
     renderKuota();
     setStatus('mendengarkan');
@@ -616,13 +615,17 @@ function antre(teks, gambar) {
 }
 
 // cocok juga untuk "layarku", "layarnya", "liatin layar", dll.
-const PERINTAH_BACA_LAYAR = /\b(baca(in|kan)?|lihat(in)?|liat(in)?|cek|jelasin|jelaskan)\b.*\blayar/i;
+const PERINTAH_BACA_LAYAR = /\b(baca(in|kan)?|lihat(in)?|liat(in)?|cek|jelasin|jelaskan|pantau)\b.*\blayar/i;
 
 // Mengembalikan true bila AI berhasil menjawab.
-// tanpaLayar: kirim teks saja walau Pantau Layar aktif (dipakai bila tab tidak bisa ditangkap).
+// tanpaLayar: kirim teks saja walau Pantau Layar aktif (tab tidak bisa ditangkap atau jatah habis).
 async function kirimUcapan(teks, gambar, tanpaLayar = false) {
   if (!sesi.id) return false;
-  if (!gambar && !tanpaLayar && (sesi.pantau || PERINTAH_BACA_LAYAR.test(teks))) return bacaLayar(teks);
+  if (!gambar && !tanpaLayar) {
+    // ucapan "lihat layarku" sekaligus menyalakan Pantau Layar
+    if (!sesi.pantau && PERINTAH_BACA_LAYAR.test(teks)) nyalakanPantau(true);
+    if (sesi.pantau) return bacaLayar(teks);
+  }
 
   tambahGelembung($('percakapan'), 'pengguna', teks);
   setStatus('berpikir');
@@ -638,9 +641,12 @@ async function kirimUcapan(teks, gambar, tanpaLayar = false) {
     if (!sesi.id) return false;
     setStatus(statusDiam());
     if (err.data?.kode === 'batas_baca_layar') {
+      // jatah habis menurut server: Pantau Layar dimatikan dan ucapan dikirim ulang tanpa layar
       sesi.baca.pakai = sesi.baca.batas;
-      renderBacaLayar();
-      notif('Batas baca layar periode ini sudah tercapai. Upgrade ke Premium untuk baca layar tanpa batas.', 'peringatan');
+      renderPantau();
+      notif(PESAN_JATAH_HABIS, 'peringatan', 8000);
+      $('percakapan').lastElementChild?.remove(); // gelembung ucapan yang sama ditambahkan lagi saat dikirim ulang
+      return kirimUcapan(teks, null, true);
     } else if (err.status === 409) {
       notif('Sesi sudah berakhir.', 'galat');
       tutupSesiLokal();
@@ -986,7 +992,7 @@ async function akhiriSesi(alasan) {
     const r = await api(`/sesi/${id}/akhiri`, { method: 'POST', body: { durasi_aktif_detik: durasi, alasan } });
     sesi.sisa = r.sisa_kuota_detik;
     renderKuota();
-    // pemakaian baca layar di kartu kuota ikut diperbarui (tidak saat logout/hapus akun)
+    // pemakaian pantau layar di kartu kuota ikut diperbarui (tidak saat logout/hapus akun)
     if (alasan === 'pengguna' || alasan === 'kuota_habis') muatKuota();
     const awal = alasan === 'kuota_habis' ? 'Kuota habis, sesi diakhiri otomatis.' : 'Sesi selesai.';
     notif(`${awal} Durasi ${fmtDurasi(r.durasi_aktif_detik)}, sisa kuota ${fmtDurasi(r.sisa_kuota_detik)}.`, 'sukses', 8000);
@@ -1024,13 +1030,7 @@ window.addEventListener('pagehide', () => {
   });
 });
 
-// ================= UC-07 Membaca Konteks Layar =================
-
-function renderBacaLayar() {
-  const { batas, pakai } = sesi.baca;
-  const sisa = sisaBaca(batas, pakai);
-  $('info-baca-layar').textContent = sisa === null ? '· Tanpa batas' : `· ${sisa} dari ${batas} tersisa`;
-}
+// ================= UC-07 Membaca Konteks Layar (Pantau Layar) =================
 
 // Memperkecil tangkapan layar sebelum dikirim (NFR-03); hasilnya base64 JPEG tanpa awalan data URL.
 function perkecil(dataUrl, lebarMaks = 1280) {
@@ -1049,16 +1049,17 @@ function perkecil(dataUrl, lebarMaks = 1280) {
   });
 }
 
-$('btn-baca-layar').addEventListener('click', () => {
-  sesi.antrian = sesi.antrian.then(() => bacaLayar());
-});
+const PESAN_JATAH_HABIS = 'Jatah Pantau Layar periode ini sudah habis, jadi Pantau Layar dimatikan. Upgrade ke Premium untuk tanpa batas.';
 
+// Mengambil tangkapan layar tab aktif lalu mengirimnya bersama ucapan (setiap ucapan selama Pantau Layar aktif).
 async function bacaLayar(teks) {
   if (!sesi.id) return false;
   const { batas, pakai } = sesi.baca;
   if (batas !== null && pakai >= batas) {
-    notif('Batas baca layar periode ini sudah tercapai. Upgrade ke Premium untuk baca layar tanpa batas.', 'peringatan');
-    return false;
+    sesi.pantau = false;
+    renderPantau();
+    notif(PESAN_JATAH_HABIS, 'peringatan', 8000);
+    return kirimUcapan(teks, null, true);
   }
 
   let gambar;
@@ -1067,48 +1068,62 @@ async function bacaLayar(teks) {
     const dataUrl = await chrome.tabs.captureVisibleTab(jendela.id, { format: 'jpeg', quality: 80 });
     gambar = await perkecil(dataUrl);
   } catch {
-    // Pantau Layar: ucapan tetap dikirim sebagai teks; pemberitahuannya cukup sekali per sesi
-    if (sesi.pantau && teks) {
-      if (!sesi.peringatanPantau) {
-        sesi.peringatanPantau = true;
-        notif('Halaman ini tidak bisa dipantau (misalnya chrome://). Ucapanmu dikirim tanpa layar.', 'peringatan', 6000);
-      }
-      return kirimUcapan(teks, null, true);
+    // halaman yang tidak bisa ditangkap: ucapan tetap dikirim sebagai teks; pemberitahuannya cukup sekali per sesi
+    if (!sesi.peringatanPantau) {
+      sesi.peringatanPantau = true;
+      notif('Halaman ini tidak bisa dipantau (misalnya chrome://). Ucapanmu dikirim tanpa layar.', 'peringatan', 6000);
     }
-    notif('Layar tidak dapat dibaca. Halaman internal peramban (misalnya chrome://) tidak bisa ditangkap.', 'galat');
-    return false;
+    return kirimUcapan(teks, null, true);
   }
 
   // tangkapan layar hanya ada di variabel lokal ini dan tidak disimpan (NFR-06)
-  const berhasil = await kirimUcapan(teks || 'Tolong lihat layar saya dan jelaskan apa yang sedang tampil.', gambar);
+  const berhasil = await kirimUcapan(teks, gambar);
   if (berhasil) {
     sesi.baca.pakai++;
-    renderBacaLayar();
+    renderPantau();
+    if (sesi.baca.batas !== null && sesi.baca.pakai >= sesi.baca.batas)
+      notif('Itu jatah Pantau Layar terakhir periode ini. Pantau Layar dimatikan.', 'peringatan', 8000);
   }
   return berhasil;
 }
 
-// ----- Pantau Layar (v1.1): selama aktif, setiap ucapan membawa tangkapan layar tab aktif -----
-// Khusus Premium (baca layar tanpa batas); pengguna Free melihat sakelar terkunci.
+// ----- Pantau Layar: selama aktif, setiap ucapan membawa tangkapan layar tab aktif -----
+// Free dibatasi jatah per periode (batas_baca_layar); Premium tanpa batas.
+const sisaPantau = () => sisaBaca(sesi.baca.batas, sesi.baca.pakai);
+
 function renderPantau() {
-  const boleh = sesi.baca.batas === null;
-  if (!boleh) sesi.pantau = false;
+  const sisa = sisaPantau();
+  const habis = sisa !== null && sisa <= 0;
+  if (habis) sesi.pantau = false;
   $('sakelar-pantau').checked = sesi.pantau;
-  $('sakelar-pantau').disabled = !boleh;
-  $('info-pantau').textContent = !boleh
-    ? 'Khusus Premium'
-    : sesi.pantau ? 'Aktif: layar ikut terkirim setiap kamu bicara' : 'Layar ikut terkirim setiap kamu bicara';
+  $('sakelar-pantau').disabled = habis;
+  const jatah = sisa === null ? '' : ` · sisa ${sisa} dari ${sesi.baca.batas}`;
+  $('info-pantau').textContent = habis
+    ? 'Jatah periode ini habis · Premium tanpa batas'
+    : (sesi.pantau ? 'Aktif: layar ikut terkirim setiap kamu bicara' : 'Layar ikut terkirim setiap kamu bicara') + jatah;
   $('tanda-pantau').classList.toggle('hidden', !sesi.pantau);
 }
 
-$('sakelar-pantau').addEventListener('change', (e) => {
-  sesi.pantau = e.target.checked && sesi.baca.batas === null;
+// lewatSuara: dinyalakan lewat ucapan "lihat layarku" (sakelar ikut menyala)
+function nyalakanPantau(lewatSuara = false) {
+  const sisa = sisaPantau();
+  if (sisa !== null && sisa <= 0) return renderPantau();
+  sesi.pantau = true;
   renderPantau();
-  if (sesi.pantau) notif('Pantau Layar aktif. Tab yang sedang kamu buka ikut dikirim ke AI setiap kamu bicara.', 'sukses', 6000);
+  const jatah = sisa === null ? '' : ` Setiap ucapan memakai 1 jatah (sisa ${sisa}).`;
+  notif(`Pantau Layar ${lewatSuara ? 'dinyalakan' : 'aktif'}. Tab yang sedang kamu buka ikut dikirim ke AI setiap kamu bicara.${jatah}`, 'sukses', 7000);
+}
+
+$('sakelar-pantau').addEventListener('change', (e) => {
+  if (e.target.checked) nyalakanPantau();
+  else {
+    sesi.pantau = false;
+    renderPantau();
+  }
 });
 
 $('baris-pantau').addEventListener('click', () => {
-  if ($('sakelar-pantau').disabled) notif('Pantau Layar khusus Pengguna Premium. Buka tab Upgrade untuk berlangganan.', 'peringatan');
+  if ($('sakelar-pantau').disabled) notif(PESAN_JATAH_HABIS.replace(', jadi Pantau Layar dimatikan', ''), 'peringatan');
 });
 
 // ================= UC-05 Memilih Persona dan Suara =================
@@ -1406,7 +1421,7 @@ const lamaKuota = (menit) => (menit >= 60 && menit % 60 === 0 ? `${menit / 60} j
 // fitur paket berbayar; [teks tebal, teks biasa]
 const fiturPaket = (p, jumlahEkspresif) => [
   [lamaKuota(p.kuota_menit), ` bicara per ${PERIODE[p.periode_reset] || p.periode_reset}`],
-  ['', p.batas_baca_layar === null ? 'Baca layar tanpa batas' : `Baca layar ${p.batas_baca_layar} kali per ${PERIODE[p.periode_reset]}`],
+  ['', p.batas_baca_layar === null ? 'Pantau layar tanpa batas' : `Pantau layar ${p.batas_baca_layar} kali per ${PERIODE[p.periode_reset]}`],
   ['', jumlahEkspresif ? `${jumlahEkspresif} suara ekspresif` : 'Suara ekspresif'],
   ['', 'Kustomisasi kepribadian AI'],
   ['', 'Memori jangka panjang'],
@@ -1452,7 +1467,7 @@ function tampilStatusLangganan(l, free) {
   kotak.classList.toggle('abu', !l.premium);
   if (!l.premium) {
     const rincian = free
-      ? `: ${lamaKuota(free.kuota_menit)} bicara dan ${free.batas_baca_layar === null ? 'baca layar tanpa batas' : `${free.batas_baca_layar} kali baca layar`} per ${PERIODE[free.periode_reset] || 'hari'}.`
+      ? `: ${lamaKuota(free.kuota_menit)} bicara dan ${free.batas_baca_layar === null ? 'pantau layar tanpa batas' : `${free.batas_baca_layar} kali pantau layar`} per ${PERIODE[free.periode_reset] || 'hari'}.`
       : '.';
     return kotak.replaceChildren('Paket kamu sekarang ', el('b', {}, 'Free'), rincian);
   }
@@ -1738,7 +1753,7 @@ async function muatAkun() {
     const baris = [
       ['Paket', el('span', { class: 'lencana' + (premium ? ' premium' : '') }, ...(premium ? [ikon('crown')] : []), a.paket)],
       ['Sisa kuota bicara', `${Math.floor(a.sisa_kuota_detik / 60)} mnt ${a.sisa_kuota_detik % 60} dtk`],
-      ['Sisa baca layar', sisa === null ? 'Tanpa batas' : `${sisa} dari ${a.batas_baca_layar}`],
+      ['Sisa pantau layar', sisa === null ? 'Tanpa batas' : `${sisa} dari ${a.batas_baca_layar}`],
       ['Kuota direset', fmtReset(a.reset_pada, ', ')],
       ['Masa berlaku Premium', a.premium_berakhir
         ? fmtTanggal(a.premium_berakhir)

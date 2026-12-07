@@ -438,7 +438,7 @@ app.post('/sesi/:id/pesan', auth, async (req, res) => {
     k = await ambilKuota(pool, req.user.id_pengguna);
     const premium = await isPremium(req.user.id_pengguna);
     if (!premium && k.batas_baca_layar !== null && k.pemakaian_baca_layar >= k.batas_baca_layar)
-      return galat(res, 403, 'Batas baca layar periode ini sudah tercapai.', { kode: 'batas_baca_layar' });
+      return galat(res, 403, 'Jatah pantau layar periode ini sudah habis.', { kode: 'batas_baca_layar' });
   }
 
   // jawaban AI sebelumnya disela pengguna (FR-05)

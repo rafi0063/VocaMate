@@ -4,7 +4,7 @@ VocaMate adalah ekstensi Chrome yang bisa dipakai buat ngobrol dengan AI lewat s
 
 AI-nya punya tiga persona, yaitu Teman, Pacar Virtual, dan Mentor, dengan gaya bicara yang berbeda. Kalau perlu, AI juga bisa diminta membaca isi layar, misalnya untuk menjelaskan halaman yang sedang dibuka.
 
-Pemakaiannya dibatasi kuota waktu bicara. Ada paket Free dan Premium; Premium memberi kuota lebih besar, baca layar tanpa batas, suara ekspresif, kustomisasi kepribadian AI, dan memori jangka panjang. Pembayaran Premium memakai Midtrans (mode sandbox, tanpa uang sungguhan) bila Server Key diisi, atau Payment Gateway simulasi bila tidak.
+Pemakaiannya dibatasi kuota waktu bicara. Ada paket Free dan Premium; Premium memberi kuota lebih besar, pantau layar tanpa batas, suara ekspresif, kustomisasi kepribadian AI, dan memori jangka panjang. Pembayaran Premium memakai Midtrans (mode sandbox, tanpa uang sungguhan) bila Server Key diisi, atau Payment Gateway simulasi bila tidak.
 
 Repo ini masih prototype untuk UTS, dibuat berdasarkan SRS dan SDD v1.4 yang ada di folder Docs. Dibuat dengan Chrome Extension (Manifest V3), Node.js + Express, MySQL, dan Gemini.
 
@@ -59,7 +59,7 @@ Setiap kali kode di `Extension/` diubah, klik tombol reload ↻ pada kartu VocaM
 | UC-04 | Hapus akun dengan konfirmasi password |
 | UC-05 | Pilih persona (Teman, Pacar Virtual, Mentor) dan suara; kustomisasi kepribadian (Premium): nama panggilan, sifat, dan gaya bicara AI per persona, dengan filter keamanan isian. Suara standar memakai suara peramban; suara ekspresif (Premium) memakai 12 suara karakter Gemini TTS yang dibuat di server, gaya bicaranya mengikuti persona dan kustomisasi, dan otomatis kembali ke suara peramban bila layanan Gemini gagal atau kena batas |
 | UC-06 | Percakapan suara hands-free: jeda/lanjutkan, bisukan, akhiri, menyela AI, kuota berkurang sesuai durasi aktif |
-| UC-07 | Baca layar (tombol atau ucapan "baca layarku"), batas 3 kali per hari untuk Free |
+| UC-07 | Pantau Layar (sakelar atau ucapan "lihat layarku"): setiap ucapan membawa tangkapan layar tab aktif; jatah 3 kali per hari untuk Free |
 | UC-08 | Lihat dan hapus riwayat percakapan; memori jangka panjang (Premium): diekstrak otomatis setelah sesi, dipakai di sesi berikutnya, bisa dilihat, diubah, dihapus, dan diaktifkan/dinonaktifkan |
 | UC-09 | Upgrade dan perpanjang Premium lewat QRIS, e-wallet, atau virtual account (Midtrans sandbox atau gateway simulasi), status otomatis diperbarui, pengingat H-3, Premium berakhir otomatis |
 
